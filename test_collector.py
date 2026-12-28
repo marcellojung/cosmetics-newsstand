@@ -37,7 +37,7 @@ class DailyTests(unittest.TestCase):
             self.assertIsNone(c.clean("beautynury",dict(self.a,url=url),"2026-12-28"))
 
     def test_persist(self):
-        with TemporaryDirectory() as directory, patch.object(c,'gather',return_value=self.feed) as gather:
+        with TemporaryDirectory() as directory, patch.object(c.sanctions,'refresh',return_value=dict(attempt=datetime.now(c.KST).isoformat())), patch.object(c,'gather',return_value=self.feed) as gather:
             first = c.run(Path(directory))
             self.assertEqual(c.run(Path(directory)),first)
             self.assertEqual(gather.call_count,1)

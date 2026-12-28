@@ -9,6 +9,7 @@ from pathlib import Path
 import tempfile
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
+import sanctions
 import notices
 import press
 
@@ -137,13 +138,17 @@ def save(path, data):
     os.replace(out.name, path)
 
 
-def run(root, force=False):
+def run(root, force=False, monitor_only=False):
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / "archive.json"
     with (root / "collect.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         db = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-        if force or due(db, datetime.now(KST)):
+        if force or monitor_only or sanctions.due(db.get("sanctions", {}), datetime.now(KST)):
+            db["sanctions"] = sanctions.refresh(db.get("sanctions", {}), datetime.now(KST))
+            if "items" in db:
+                save(path, db)
+        if not monitor_only and (force or due(db, datetime.now(KST))):
             now = datetime.now(KST)
             last = db.get("updated","")
             cutoff = now.replace(hour=6,minute=0,second=0,microsecond=0)
@@ -151,6 +156,9 @@ def run(root, force=False):
             failed = [key for key,s in db.get("status",{}).items() if s["error"]]
             results = gather(failed if retry and failed else None)
             save(path, merge(db, results, datetime.now(KST)))
+        if monitor_only and "items" not in db:
+            db.update(items={},editions={},sources=catalog(),status={})
+            save(path,db)
         return db
 
 
@@ -158,7 +166,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--monitor", action="store_true")
     args = parser.parse_args()
-    result = run(args.root, args.force)
+    result = run(args.root, args.force,args.monitor)
     for name, status in result["status"].items():
         print(name, status["error"] or status["count"])

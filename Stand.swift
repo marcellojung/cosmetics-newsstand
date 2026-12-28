@@ -30,11 +30,11 @@ func run(_ args: [String]) throws -> Bool {
     return process.terminationStatus == 0
 }
 
-// The background job reads only the three packaged scripts, outside Documents.
+// The background job reads only the packaged scripts, outside Documents.
 func backgroundArguments() throws -> [String] {
     let sourceDir = folder.appendingPathComponent("Reader",isDirectory:true)
     try files.createDirectory(at:sourceDir, withIntermediateDirectories:true)
-    for name in ["press.py","notices.py","collector.py"] {
+    for name in ["press.py","notices.py","sanctions.py","collector.py"] {
         let data = try Data(contentsOf:assets.appendingPathComponent(name))
         let destination = sourceDir.appendingPathComponent(name)
         if (try? Data(contentsOf:destination)) != data {
@@ -137,13 +137,13 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         }
     }
 
-    func refresh(_ force:Bool) {
+    func refresh(_ force:Bool, monitoring:Bool = false) {
         guard !busy else { return }
         busy = true
-        lastCheck = Date()
+        if !monitoring { lastCheck = Date() }
         display()
         DispatchQueue.global(qos:.utility).async {
-            let ok = (try? run(arguments(force))) == true
+            let ok = (try? run(arguments(force) + (monitoring ? ["--monitor"] : []))) == true
             DispatchQueue.main.async {
                 self.busy = false
                 self.display()
@@ -153,11 +153,42 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         }
     }
 
+    func lookup(_ number:String) {
+        guard number.range(of:"^[0-9]{1,18}$", options:.regularExpression) != nil else { return }
+        DispatchQueue.global(qos:.utility).async {
+            let process = Process()
+            let pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath:arguments()[0])
+            process.arguments = ["-B",assets.appendingPathComponent("sanctions.py").path,number]
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            var fields: [String:String] = [:]
+            do {
+                try process.run()
+                let result = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                if process.terminationStatus == 0 {
+                    fields = try JSONSerialization.jsonObject(with:result) as? [String:String] ?? [:]
+                }
+            } catch { /* The UI keeps the original detail link available. */ }
+            let response = fields
+            DispatchQueue.main.async {
+                self.web.callAsyncJavaScript("window.receiveDetail(number, fields)",
+                    arguments:["number":number, "fields":response],in:nil,in:.page,completionHandler:nil)
+            }
+        }
+    }
+
     func userContentController(_ userContentController:WKUserContentController, didReceive message:WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true else { return }
+        if let body = message.body as? [String:String], let number = body["detail"] {
+            lookup(number)
+            return
+        }
         switch message.body as? String {
         case "ready": ready = true; display(); check()
         case "refresh": refresh(true)
+        case "monitor": refresh(false, monitoring:true)
         case "schedule":
             do { try toggleSchedule(); display(); web.evaluateJavaScript("dialog('sources')") }
             catch { web.evaluateJavaScript("window.problem('자동 수집 설정에 실패했습니다. 로그인 항목 권한을 확인해 주세요.')") }

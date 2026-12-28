@@ -32,7 +32,7 @@ function receive(payload, running=false, automatic=false) {
     ;({items,byUrl}=News.prepare(db))
     days=Object.keys(db.editions).sort().reverse()
     if(newest || !days.includes(state.day))state.day=days[0]||''
-    failed=Object.values(db.status||{}).filter(s=>s.error).length
+    failed=Object.values(db.status||{}).filter(s=>s.error).length+Number(!!db.sanctions?.error)
   }
   render()
 }
@@ -77,6 +77,10 @@ function front(rows) {
 }
 function render(){
   theme()
+  Monitoring.setup()
+  const special=state.view==='cases'||state.view==='watch'
+  $('newsHead').hidden=special
+  $('monitorStrip').innerHTML=state.view==='home'&&!state.query&&state.topic==='1면'&&days[0]===state.day?Monitoring.strip():''
   const i=days.indexOf(state.day), pub=db.published?.[state.day]
   const historical=state.day&&!pub
   $('date').textContent=state.day?pretty(state.day)+' · '+(historical?'기사 모음':'제'+(Object.keys(db.published).sort().indexOf(state.day)+1)+'호'):'첫 발행 준비 중'
@@ -87,18 +91,24 @@ function render(){
   $('next').disabled=i<=0
   $('issues').innerHTML=days.map(d=>'<option '+(state.day===d?'selected':'')+' value="'+d+'">'+d.replaceAll('-','.')+'</option>').join('')
   $('issues').disabled=!days.length
-  $('sync').textContent=state.busy?'수집 중…':db.review?'검수용 기사 · '+days[0].replaceAll('-','.'):db.updated?'마지막 업데이트 '+stamp(db.updated):'수집 대기 중'
+  $('sync').textContent=state.busy?'수집 중…':db.review?'검수용 기사 · '+(days[0]||'').replaceAll('-','.'):db.updated?'뉴스 업데이트 '+stamp(db.updated):'수집 대기 중'
   $('refresh').innerHTML=icon('refresh')+(state.busy?'수집 중…':native?'오늘 호 다시 만들기':'최신 호 보기')
   $('refresh').disabled=state.busy
-  document.querySelectorAll('.switch button').forEach(b=>b.classList.toggle('active',b.dataset.action===(state.view==='saved'?'saved':'home')))
+  document.querySelectorAll('.switch button').forEach(b=>b.classList.toggle('active',b.dataset.action===state.view))
   $('topics').innerHTML=News.topics.map(t=>'<button class="'+(state.topic===t?'active':'')+'" data-topic="'+t+'">'+t+'</button>').join('')
   $('notice').innerHTML=failed&&!state.busy?'<button data-action="sources">'+failed+'곳 수집 실패 · '+(db.review?'검수용 기사를 표시합니다':days.length?'출처별 상태 확인':'수집 현황 확인')+' ›</button>':''
+  if(special){
+    $('notice').innerHTML=''
+    $('content').innerHTML=state.view==='cases'?Monitoring.cases():Monitoring.watchesView()
+    return
+  }
   const rows=(db.editions[state.day]||[]).map(url=>byUrl.get(url)).filter(Boolean).sort((a,b)=>b.day.localeCompare(a.day))
   let pool=state.view==='saved'?items.filter(a=>state.marks.has(a.url)):state.query?items:rows
   if(state.topic!=='1면')pool=pool.filter(a=>a.kinds.includes(state.topic))
   if(state.query)pool=News.search(pool,state.query)
   const heading=[state.view==='saved'?'보관함':'',state.topic==='1면'?'':state.topic,state.query?'“'+state.query+'” 검색 결과':''].filter(Boolean).join(' · ')
   $('content').innerHTML=heading?list(pool,heading):front(rows)
+  if(state.query) $('content').querySelector('.topicHead')?.insertAdjacentHTML('beforeend',Monitoring.trackButton(state.query))
 }
 function dialog(type) {
   const about=type==='about'
@@ -109,7 +119,7 @@ function dialog(type) {
     Object.entries(db.sources).map(([k,s])=>{
       const status=db.status?.[k]
       return '<div class="sourceRow"><a href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.name)+' ↗</a><span>'+(status?.error?'수집 실패'+(status.last?' · 최근 성공 '+stamp(status.last):''):status?status.count+'건':'대기 중')+'</span></div>'
-    }).join('')+'<p>매일 06:00 (한국 시간) · '+(native?(scheduled?'앱을 닫아도 로그인 중 자동 수집':'앱 실행 중 자동 수집, 놓친 발행은 다음 실행 때 확인'):'검수본은 고정된 지면입니다. 자동 수집은 맥 앱에서 실행됩니다.')+'</p>'+
+    }).join('')+'<div class="sourceRow"><div>'+Monitoring.source()+' · 화장품 행정처분</div><span>'+(db.sanctions?.error?'수집 실패':db.sanctions?.last?stamp(db.sanctions.last)+' · '+db.sanctions.count+'건':'대기 중')+'</span></div><p>매일 06:00 (한국 시간) · '+(native?(scheduled?'앱을 닫아도 로그인 중 자동 수집':'앱 실행 중 자동 수집, 놓친 발행은 다음 실행 때 확인'):'검수본은 고정된 지면입니다. 자동 수집은 맥 앱에서 실행됩니다.')+'</p>'+
     (native?'<button class="chip" data-action="schedule">'+(scheduled?'백그라운드 수집 해제':'앱이 닫혀 있을 때도 수집')+'</button>':'')
   $('modal').showModal()
 }
@@ -119,6 +129,7 @@ function reset(day=days[0]||''){
   render()
 }
 function step(n){
+  if($('newsHead').hidden)return
   const day=days[days.indexOf(state.day)+n]
   if(day)reset(day)
 }
@@ -137,11 +148,14 @@ document.addEventListener('keydown',e=>{
   if($('modal').open||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.altKey||e.metaKey||e.ctrlKey)return
   if(e.key==='ArrowLeft')step(1)
   if(e.key==='ArrowRight')step(-1)
-  if(e.key==='/'){e.preventDefault();$('query').focus()}
+  if(e.key==='/'){e.preventDefault();($('caseQ')||$('watchQ')||$('query')).focus()}
 })
+document.addEventListener('submit',Monitoring.submit)
+document.addEventListener('change',Monitoring.change)
 document.addEventListener('click',e=>{
   const b=e.target.closest('button')
   if(!b)return
+  Monitoring.click(b)
   const {action,topic,word,mark}=b.dataset
   if(mark){
     const has=state.marks.has(mark)

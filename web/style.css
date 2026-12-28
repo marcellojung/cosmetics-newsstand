@@ -110,3 +110,67 @@ form{gap:6px}form label{position:absolute;clip-path:inset(100%)}.field{padding:0
 .grid{display:block}.spread{margin-top:16px}.related{font-size:14px}h2{font-size:24px}.topicHead h2{font-size:18px}.topicHead{font-size:13px}.topicHead select{max-width:38%}.kicker{font-size:13px}
 }
 .more{margin:22px auto 0}
+/* Official actions and issue timelines */
+.switch button{white-space:nowrap;padding-inline:14px}
+em,.tag{display:inline-flex;align-items:center;justify-content:center;font-size:12px;line-height:1.5;font-weight:700;font-style:normal;border-radius:6px;padding:2px 7px;color:var(--muted);background:var(--control)}
+em,.tag.alert{background:#f1bd78;color:#372610}
+.tag.official{color:var(--mint);background:color-mix(in srgb,var(--mint) 12%,transparent)}
+.monitorStrip,.monitorHead,.caseTools,.watchTools,.monitorNote,.caseTabs,.caseButtons button,.monitorStrip button,.timelineRow button{display:flex;align-items:center;gap:9px}
+.monitorStrip{padding:12px 0;justify-content:space-between;border-bottom:1px solid var(--line);font-size:14px}
+.monitorStrip strong,.caseTools a,.monitorHead a,.monitorStrip svg,.caseTabs button.selected,.caseButtons button,.follow,.timelineRow button svg{color:var(--mint)}
+.monitorStrip span,.monitorHead p,.monitorNote,.caseLabels,.caseDates small,.caseRow small,.caseButtons a,.caseTabs,.watchTools button,.timelineRow time,.timelineRow small,.caseInfo dt,.event small{color:var(--muted)}
+.monitorStrip strong{font-size:15px}
+.monitorHead{justify-content:space-between;padding:11px 0 20px;border-bottom:3px double var(--rule);flex-wrap:wrap}
+.monitorHead h2{font-size:29px;letter-spacing:-.03em}
+.monitorHead p{margin-top:7px;font-size:14px}
+.monitorHead button,.caseTools,.watchTools button,.caseTabs .chip,.follow{font-size:14px}
+#caseSearch,#trackForm,.caseTabs,.watchTools,.monitorNote,.topicHead{flex-wrap:wrap}
+#caseSearch .field,#trackForm .field{flex-basis:225px}
+#caseSearch label{display:flex;align-items:center;gap:8px}
+#caseSearch select,#caseSearch input[type=date]{width:auto;font-size:14px;border:1px solid var(--line);border-radius:9px;padding:7px 10px;background:var(--paper);min-height:38px}
+.monitorNote{justify-content:space-between;margin:14px 0 7px;font-size:13px}
+.caseTabs{gap:12px 24px;padding:10px 0 14px;border-bottom:1px solid var(--rule);font-size:15px}
+.caseTabs button{padding:4px 0;font-weight:700}
+.caseTabs span{margin-left:auto}
+.caseTabs .chip{padding-inline:10px}
+.caseRow{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,3.65fr) 148px 94px;gap:22px;padding:20px 0;border-bottom:1px solid var(--line);align-items:start;line-height:1.65}
+.caseRow:last-child{border:0}
+.caseLabels{font-size:13px;padding:11px 0;font-weight:700}
+.caseCompany button,.timelineRow button{font-size:17px;font-weight:750;text-align:left;line-height:1.45}
+.caseCompany .tag,.caseCompany small,.caseDates small,.event small,.caseText b{display:block;width:fit-content;margin-top:4px}
+.caseDates,.timelineRow time{font-variant-numeric:tabular-nums;font-size:14px}
+.caseDates small,.caseButtons{font-size:13px}
+.caseButtons button{font-size:14px;font-weight:700;gap:4px;margin-bottom:3px}
+.caseButtons svg,.monitorStrip svg{width:15px;height:15px}
+.caseTools,.watchTools{justify-content:space-between;margin:18px 0}
+.watchTools h3{margin-right:auto}
+.caseInfo dl{display:grid;grid-template-columns:98px 1fr;gap:12px;margin:14px 0;line-height:1.75}
+.caseInfo dd{margin:0}
+.caseInfo h3{font-size:17px;margin-top:22px}
+.caseInfo p,.event,.diff{font-size:14px}
+.event{padding:12px 0;border-bottom:1px solid var(--line)}
+.diff{border-left:2px solid var(--mint);padding-left:12px;margin:9px 0}
+.diff p{margin:3px 0}
+.warning{color:#edb26d;margin-top:16px}
+.light .warning{color:#905300}
+.timelineRow{display:grid;grid-template-columns:100px 104px 1fr;gap:18px;padding:20px 0;border-top:1px solid var(--line)}
+.timelineRow h3{font-size:18px}
+.timelineRow p{margin:5px 0}
+.timelineRow .tag{margin-bottom:4px}
+@media(max-width:1130px){#sync{display:none}.bar{gap:14px}.switch button{padding-inline:11px}}
+@media(max-width:900px){.bar{flex-wrap:wrap;padding:12px 0}.switch{order:3;width:100%;justify-content:space-around}.switch button{flex:auto}.caseRow{grid-template-columns:1fr 2fr 135px;gap:10px}.caseButtons{display:flex;align-items:center;gap:14px;grid-column:2/-1}.caseLabels span:last-child{display:none}.monitorStrip span{display:none}}
+@media(max-width:680px){
+.switch{gap:0;flex-wrap:wrap;border-radius:15px}.switch button{padding:7px 5px;font-size:12px}
+.monitorStrip{flex-wrap:wrap}.monitorHead h2{font-size:24px}
+.caseLabels{display:none}.caseRow:not(.caseLabels){display:flex;flex-direction:column}.caseButtons{gap:18px}
+.caseDates{display:flex;align-items:baseline;gap:13px}.caseDates span:before{content:'처분일 '}
+.caseCompany button{font-size:18px}.caseTabs{gap:12px}.caseTabs span{margin:0}
+#caseSearch label{position:static;clip-path:none;font-size:13px}
+#caseSearch input[type=date]{width:114px;padding:6px 3px;font-size:12px}
+#caseSearch .field,#trackForm .field{flex-basis:155px}.timelineRow{grid-template-columns:96px 1fr;gap:6px}
+.timelineRow>div:last-child{grid-column:1/-1}.caseInfo dl{grid-template-columns:85px 1fr}
+}
+.dateControl{position:relative;display:inline-flex}
+.dateControl:has(input[value=""]:not(:focus))::after{content:attr(data-hint);position:absolute;inset:2px;display:grid;place-items:center;pointer-events:none;background:var(--paper);color:var(--muted);font-size:14px;font-weight:400;border-radius:8px}
+#violation{font-size:14px;border-top:1px solid var(--line);color:var(--ink);padding-top:10px}
+#violation dl{margin-top:3px}

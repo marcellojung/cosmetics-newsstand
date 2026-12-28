@@ -17,7 +17,7 @@ with (app / 'Info.plist').open('wb') as f:
         CFBundleVersion="1", CFBundleShortVersionString="1.0", CFBundlePackageType="APPL",
         CFBundleIconFile="Icon", LSMinimumSystemVersion="14.0", NSHighResolutionCapable=True,
         NSPrincipalClass="NSApplication",LSApplicationCategoryType="public.app-category.news"), f)
-for name in ('collector.py','press.py','notices.py'):
+for name in ('collector.py','press.py','notices.py','sanctions.py'):
     shutil.copyfile(name,res/name)
 shutil.copytree('web',res/'web',dirs_exist_ok=True)
 (res/'python.txt').write_text(sys.executable)
@@ -38,7 +38,7 @@ if '--review' in sys.argv:
         html = html.replace(f'<link rel="stylesheet" href="{name}">','<style>'+css+'</style>')
     html = html.replace('<script src="news.js">','<script>window.initial='+
         json.dumps(db,ensure_ascii=False).replace('<',r'\u003c')+';</script><script src="news.js">')
-    for name in ('news.js','ui.js'):
+    for name in ('news.js','tracker.js','monitor.js','ui.js'):
         html = html.replace(f'<script src="{name}"></script>', '<script>'+Path('web',name).read_text()+'</script>')
     Path('dist/Newsstand-Review.html').write_text(html.replace('src="skincare.png"','src="'+embed('skincare.png','image/png')+'"'))
     print('Review:',len(db['items']),'links',len(db['editions']),'dates')
