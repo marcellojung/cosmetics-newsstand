@@ -1,0 +1,164 @@
+"""Local daily editions. Only list metadata is retained, never article bodies."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date, datetime, timedelta, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import tempfile
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+
+import notices
+import press
+
+KST = timezone(timedelta(hours=9))
+ROOT = Path.home() / "Library/Application Support/CosmeticsNewsstand"
+SOURCES = {**press.SOURCES, **notices.SOURCES}
+
+
+def catalog():
+    return {k: dict(name=n, url=u, notice=k in notices.SOURCES)
+            for k, (n, u) in SOURCES.items()}
+
+
+def clean(key, raw, today):
+    title = " ".join(raw["title"].split())[:320]
+    url = urlsplit(raw["url"].strip())
+    domain = urlsplit(SOURCES[key][1]).hostname.removeprefix("www.")
+    if (not title or url.scheme not in ("http", "https") or not url.hostname or
+            not (url.hostname == domain or url.hostname.endswith("." + domain))):
+        return None
+    query = [(k, v) for k, v in parse_qsl(url.query, keep_blank_values=True)
+             if not k.lower().startswith("utm_") and k.lower() not in ("fbclid", "gclid")]
+    link = urlunsplit((url.scheme, url.netloc, url.path, urlencode(query), ""))
+    try:
+        d = date.fromisoformat(raw.get("date") or "")
+        stamp = d.isoformat() if d.isoformat() <= today else ""
+    except ValueError:
+        stamp = ""
+    return dict(title=title, url=link, source=key, date=stamp, seen=today,
+                summary=" ".join((raw.get("summary") or "").split())[:220])
+
+
+def fetch(key):
+    return (notices if key in notices.SOURCES else press).collect(key)
+
+
+def gather(keys=None):
+    result = {}
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        jobs = {pool.submit(fetch, key): key for key in (keys or SOURCES)}
+        for job in as_completed(jobs):
+            try:
+                result[jobs[job]] = job.result()
+            except Exception as exc:
+                result[jobs[job]] = type(exc).__name__
+    return result
+
+
+def merge(db, results, now):
+    stamp = now.isoformat(timespec="seconds")
+    today = stamp[:10]
+    items = db.setdefault("items", {})
+    editions = db.setdefault("editions", {})
+    current = set(editions.get(today, []))
+    statuses = db.setdefault("status", {})
+    success = False
+    for key in SOURCES:
+        if results and key not in results and key in statuses and today in editions:
+            continue
+        rows = results.get(key, "NoResponse")
+        valid = {}
+        if isinstance(rows, list):
+            for raw in rows:
+                try:
+                    article = clean(key, raw, today)
+                except (KeyError, AttributeError, TypeError, ValueError):
+                    continue
+                if article:
+                    valid[article["url"]] = article
+        error = rows if isinstance(rows, str) else ""
+        if not valid and not error and (rows or key in press.SOURCES):
+            error = "EmptyList"
+        prev = statuses.get(key, {})
+        statuses[key] = dict(count=len(valid), error=error,
+                             last=prev.get("last", "") if error else stamp)
+        if error:
+            continue
+        success |= bool(valid)
+        for link, item in valid.items():
+            prior = items.get(link, {})
+            if prior:
+                item["seen"] = prior["seen"]
+                item["date"] = item["date"] or prior["date"]
+                item["summary"] = item["summary"] or prior["summary"]
+            items[link] = item
+            current.add(link)
+    db.update(attempt=stamp, sources=catalog(), schema=3)
+    if success:
+        # Build a first archive from actual publication dates, without fabricating collection times.
+        if not editions or (len(db.get("published", {})) == 1 and today in editions):
+            for url, item in items.items():
+                if item["date"] and item["date"] < today:
+                    archive = editions.setdefault(item["date"], [])
+                    if url not in archive:
+                        archive.append(url)
+        # On a partial outage keep recent headlines from the unavailable sources.
+        for key, status in statuses.items():
+            if status["error"]:
+                recent = [u for u, a in items.items() if a["source"] == key]
+                current.update(recent[-15:])
+        editions[today] = sorted(current)
+        db["updated"] = stamp
+        db.setdefault("published", {})[today] = stamp
+    return db
+
+
+def due(db, now):
+    if not db.get("attempt") or db.get("schema") != 3:
+        return True
+    attempt = datetime.fromisoformat(db["attempt"])
+    scheduled = now.replace(hour=6, minute=0, second=0, microsecond=0)
+    if scheduled > now:
+        scheduled -= timedelta(days=1)
+    if attempt < scheduled:
+        return True
+    return (not db.get("updated") or any(x["error"] for x in db.get("status", {}).values())) and (
+        now - attempt >= timedelta(hours=1))
+
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as out:
+        json.dump(data, out, ensure_ascii=False, separators=(",", ":"))
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(out.name, path)
+
+
+def run(root, force=False):
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = root / "archive.json"
+    with (root / "collect.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        db = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        if force or due(db, datetime.now(KST)):
+            now = datetime.now(KST)
+            last = db.get("updated","")
+            cutoff = now.replace(hour=6,minute=0,second=0,microsecond=0)
+            retry = db.get("schema")==3 and not force and last and datetime.fromisoformat(last) >= cutoff
+            failed = [key for key,s in db.get("status",{}).items() if s["error"]]
+            results = gather(failed if retry and failed else None)
+            save(path, merge(db, results, datetime.now(KST)))
+        return db
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--root", type=Path, default=ROOT)
+    args = parser.parse_args()
+    result = run(args.root, args.force)
+    for name, status in result["status"].items():
+        print(name, status["error"] or status["count"])
