@@ -64,7 +64,9 @@ function bookmark(a){
 }
 function article(a,lead=false){
   const h=lead?'h2':'h3'
-  return '<div class="kicker">'+(lead?'1면 머리기사 · ':'')+a.kinds[0]+'</div><div class="titleRow"><'+h+'>'+link(a)+'</'+h+'>'+bookmark(a)+'</div><div class="byline">'+meta(a)+'</div>'+
+  const primary=a.kinds[0]
+  const section=state.topic==='1면'||state.topic===primary?primary:state.topic+'<small>'+primary+'</small>'
+  return '<div class="kicker">'+(lead?'1면 머리기사 · ':'')+section+'</div><div class="titleRow"><'+h+'>'+link(a)+'</'+h+'>'+bookmark(a)+'</div><div class="byline">'+meta(a)+'</div>'+
     (!lead&&a.summary&&a.summary!==a.title?'<p class="desc">'+esc(a.summary)+'</p>':'')
 }
 function empty(message) {
@@ -127,7 +129,7 @@ function dialog(type) {
   const about=type==='about'
   $('modalTitle').textContent=about?'기사 선정 기준':'수집 현황'
   $('details').innerHTML=about?
-    '<p>한국 시간 매일 오전 6시에 네 매체의 최신 기사와 세 기관의 공지 목록을 모읍니다. 식약처는 화장품 관련 공지만 포함합니다.</p><p>1면은 최근 기사 중 여러 매체가 같은 단어를 사용한 보도를 우선합니다. 제목에 포함된 단어로 주제를 자동 분류하므로 한 기사가 여러 주제에 속할 수 있습니다.</p><p>키워드 순위는 해당 호에서 가장 최근 날짜의 기사 제목에 같은 단어가 등장한 건수입니다. 검색은 지난 호를 포함해 제목, 목록 소개, 출처와 주제를 살핍니다. 단어를 띄어 쓰면 모두 포함한 결과를 보여 줍니다.</p><p>기사 날짜는 원문 게시일입니다. 날짜가 없으면 처음 수집한 날을 표시합니다. 첫 수집 이전 날짜는 게시일별로 묶은 기사 모음입니다.</p>':
+    '<p>한국 시간 매일 오전 6시에 네 매체의 최신 기사와 세 기관의 공지 목록을 모읍니다. 식약처는 화장품 관련 공지만 포함합니다.</p><p>1면은 최근 기사 중 여러 매체가 같은 단어를 사용한 보도를 우선합니다. 제목과 기사 소개를 바탕으로 주제를 분류합니다. 한 기사가 여러 주제에 속할 수 있습니다.</p><p>정책·규제에는 법령 개정, 정부 지원 정책, 안전기준과 단속 소식을 담습니다. 개별 제품의 허가 신청과 기능성 심사 통과는 연구·원료에서 확인하세요.</p><p>키워드 순위는 해당 호에서 가장 최근 날짜의 기사 제목에 같은 단어가 등장한 건수입니다. 검색은 지난 호를 포함해 제목, 목록 소개, 출처와 주제를 살핍니다. 단어를 띄어 쓰면 모두 포함한 결과를 보여 줍니다.</p><p>기사 날짜는 원문 게시일입니다. 날짜가 없으면 처음 수집한 날을 표시합니다. 첫 수집 이전 날짜는 게시일별로 묶은 기사 모음입니다.</p>':
     '<p>'+(db.review?'웹에서 확인한 기사를 담은 검수본입니다. 표시된 건수는 검수용 자료 기준입니다.':'마지막 수집 시도 '+(stamp(db.attempt)||'없음'))+'</p>'+
     Object.entries(db.sources).map(([k,s])=>{
       const status=db.status?.[k]
