@@ -1,6 +1,6 @@
 #!/bin/zsh
 set -eu
-cd "${0:A:h}"
+cd "${0:A:h:h}"
 APP="dist/화장품 뉴스 스탠드.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" .build/cache
 PY=""
@@ -13,11 +13,11 @@ done
 if [[ -z "$PY" ]]; then
   python3 -m venv .venv
   PY="$PWD/.venv/bin/python3"
-  "$PY" -m pip install -r requirements.txt
+  "$PY" -m pip install -r shared/requirements.txt
 fi
-"$PY" package_app.py "$@"
-xcrun swiftc -O -module-cache-path .build/cache -target "$(uname -m)-apple-macosx14.0" -framework AppKit -framework WebKit Stand.swift -o "$APP/Contents/MacOS/Stand"
-xcrun swift -module-cache-path .build/cache Icon.swift "$APP/Contents/Resources/Icon.icns"
+"$PY" macos/package_app.py "$@"
+xcrun swiftc -O -module-cache-path .build/cache -target "$(uname -m)-apple-macosx14.0" -framework AppKit -framework WebKit macos/Stand.swift -o "$APP/Contents/MacOS/Stand"
+xcrun swift -module-cache-path .build/cache macos/Icon.swift "$APP/Contents/Resources/Icon.icns"
 /usr/bin/codesign --force --deep --sign - "$APP"
 /usr/bin/codesign --verify --deep --strict "$APP"
 echo "$PWD/$APP"

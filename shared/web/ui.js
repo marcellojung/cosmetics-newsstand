@@ -9,10 +9,10 @@ const icons = {
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>'
 }
 const icon = name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[name]+'</svg>'
-const native = window.webkit?.messageHandlers?.stand
+const native = window.standHost || window.webkit?.messageHandlers?.stand
 const send = command => native?.postMessage(command)
-const read = (k,fallback)=>{try{return JSON.parse(localStorage.getItem('cosmetics.'+k)??'null')??fallback}catch{return fallback}}
-const write = (k,v)=>{try{localStorage.setItem('cosmetics.'+k,JSON.stringify(v))}catch{toast('현재 창에서만 저장됩니다.')}}
+const read = (k,fallback)=>{try{return window.standHost ? native.read(k,fallback) : JSON.parse(localStorage.getItem('cosmetics.'+k)??'null')??fallback}catch{return fallback}}
+const write = (k,v)=>{try{if(window.standHost)return native.write(k,v);localStorage.setItem('cosmetics.'+k,JSON.stringify(v))}catch{toast('현재 창에서만 저장됩니다.')}}
 const state = {limit:60,day:'',topic:'1면',view:'home',query:'',source:'',light:read('light',false),marks:new Set(read('saved',[])),busy:false}
 let db, items, byUrl, days, timer, failed, scheduled=false
 const stamp = t => t ? t.slice(5,10).replace('-','.')+' '+t.slice(11,16) : ''
@@ -132,7 +132,7 @@ function dialog(type) {
     Object.entries(db.sources).map(([k,s])=>{
       const status=db.status?.[k]
       return '<div class="sourceRow"><a href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.name)+' ↗</a><span>'+(status?.error?'수집 실패'+(status.last?' · 최근 성공 '+stamp(status.last):''):status?status.count+'건':'대기 중')+'</span></div>'
-    }).join('')+'<div class="sourceRow"><div>'+Monitoring.source()+' · 화장품 행정처분</div><span>'+(db.sanctions?.error?'수집 실패':db.sanctions?.last?stamp(db.sanctions.last)+' · '+db.sanctions.count+'건':'대기 중')+'</span></div><p>매일 06:00 (한국 시간) · '+(native?(scheduled?'앱을 닫아도 로그인 중 자동 수집':'앱 실행 중 자동 수집, 놓친 발행은 다음 실행 때 확인'):'검수본은 고정된 지면입니다. 자동 수집은 맥 앱에서 실행됩니다.')+'</p>'+
+    }).join('')+'<div class="sourceRow"><div>'+Monitoring.source()+' · 화장품 행정처분</div><span>'+(db.sanctions?.error?'수집 실패':db.sanctions?.last?stamp(db.sanctions.last)+' · '+db.sanctions.count+'건':'대기 중')+'</span></div><p>매일 06:00 (한국 시간) · '+(native?(scheduled?'앱을 닫아도 로그인 중 자동 수집':'앱 실행 중 자동 수집, 놓친 발행은 다음 실행 때 확인'):'검수본은 고정된 지면입니다. 자동 수집은 데스크톱 앱에서 실행됩니다.')+'</p>'+
     (native?'<button class="chip" data-action="schedule">'+(scheduled?'백그라운드 수집 해제':'앱이 닫혀 있을 때도 수집')+'</button>':'')
   $('modal').showModal()
 }

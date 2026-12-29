@@ -132,7 +132,7 @@ const Monitoring = (() => {
       '<form id="caseSearch"><div class="field"><input type="search" id="caseQ" aria-label="행정처분 검색" placeholder="업체명, 제품명, 처분 내용 검색" value="'+esc(prefs.q)+'" maxlength="100"></div>'+
       '<button class="chip">검색</button><select id="caseType" aria-label="처분 유형"><option value="">모든 유형</option>'+choices+'</select>'+
       '<label>처분일 <span class="dateControl" data-hint="시작일"><input type="date" id="caseFrom" aria-label="처분일 검색 시작" value="'+prefs.from+'"></span></label> ~ <span class="dateControl" data-hint="종료일"><input type="date" id="caseTo" aria-label="처분일 검색 종료" value="'+prefs.to+'"></span></form>'+
-      '<div class="monitorNote"><span>공개 목록에서 빠진 처분도 이 Mac에 보관합니다. 목록에서 빠졌다는 사실만으로 처분 취소 여부를 알 수 없습니다.</span>'+trackButton(prefs.q)+'</div>'+
+      '<div class="monitorNote"><span>공개 목록에서 빠진 처분도 이 기기에 보관합니다. 목록에서 빠졌다는 사실만으로 처분 취소 여부를 알 수 없습니다.</span>'+trackButton(prefs.q)+'</div>'+
       '<section id="caseResults">'+listCases()+'</section>'
   }
   function watchesView(){

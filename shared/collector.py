@@ -2,7 +2,6 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -15,7 +14,8 @@ import notices
 import press
 
 KST = timezone(timedelta(hours=9))
-ROOT = Path.home() / "Library/Application Support/CosmeticsNewsstand"
+ROOT = (Path(os.environ["LOCALAPPDATA"]) / "CosmeticsNewsstand" if os.name == "nt"
+        else Path.home() / "Library/Application Support/CosmeticsNewsstand")
 SOURCES = {**press.SOURCES, **notices.SOURCES}
 
 
@@ -130,20 +130,52 @@ def due(db, now):
         now - attempt >= timedelta(hours=1))
 
 
+def lock_file(handle, blocking=True):
+    """Lock until the caller closes the file. Both platforms support try-lock."""
+    if os.name != "nt":
+        import fcntl
+        fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        return
+    import msvcrt
+    import errno
+    handle.seek(0)
+    while True:
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            return
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+            if not blocking:
+                raise BlockingIOError from exc
+            time.sleep(0.1)
+
+
 def save(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as out:
         json.dump(data, out, ensure_ascii=False, separators=(",", ":"))
         out.flush()
         os.fsync(out.fileno())
-    os.replace(out.name, path)
+    # A brief file read or antivirus scan can block a rename on Windows.
+    try:
+        for attempt in range(10):
+            try:
+                os.replace(out.name, path)
+                break
+            except PermissionError:
+                if os.name != 'nt' or attempt == 9:
+                    raise
+                time.sleep(0.05)
+    finally:
+        Path(out.name).unlink(missing_ok=True)
 
 
 def run(root, force=False, monitor_only=False):
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / "archive.json"
     with (root / "collect.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_file(lock)
         db = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         if force or monitor_only or sanctions.due(db.get("sanctions", {}), datetime.now(KST)):
             db["sanctions"] = sanctions.refresh(db.get("sanctions", {}), datetime.now(KST))
@@ -178,7 +210,7 @@ def archive_detail(root, number):
     entry = sanctions.snapshot(row, fields, datetime.now(KST).isoformat(timespec='seconds'))
     # The HTTP request runs outside the lock. Recheck the version before merging.
     with (root / 'collect.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_file(lock)
         db = json.loads(path.read_text(encoding='utf-8'))
         latest = db['sanctions']['records'][number]
         if latest['revision'] != row['revision']:
@@ -194,7 +226,7 @@ def backfill(root):
     # Both the app and the scheduled reader can start this job.
     with (root / 'details.lock').open('a') as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_file(lock, blocking=False)
         except BlockingIOError:
             return
         rows = records(root / 'archive.json').values()

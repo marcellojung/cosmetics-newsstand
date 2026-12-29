@@ -1,5 +1,14 @@
 # 버전별 변경 이력
 
+## [1.2.0](https://github.com/marcellojung/cosmetics-newsstand/releases/tag/v1.2.0) · 2026-12-29
+
+### Windows 포터블 버전 추가
+
+- Windows 10·11 x64용 ZIP에 Python과 수집 라이브러리를 동봉했습니다. 압축을 모두 풀고 `Start.cmd`를 실행하세요.
+- 뉴스 검색, 행정처분 전체 이력과 상세 내용 보관, 관심 이슈, 책갈피 기능을 두 운영체제에서 함께 제공합니다. Windows 작업 스케줄러를 통한 백그라운드 수집은 선택 사항입니다.
+- 같은 저장소에서 `macos/`, `windows/`, `shared/`로 소스를 나눴습니다. Mac에서는 `macos/앱 만들기.command`로 빌드합니다. 기존 Mac 앱과 수집 기록의 저장 위치는 유지했습니다.
+- 수집 자료와 설정은 기기별로 별도 보관합니다. Windows를 처음 실행하면 해당 PC에서 수집을 시작합니다.
+
 ## [1.1.0](https://github.com/marcellojung/cosmetics-newsstand/releases/tag/v1.1.0) · 2026-12-29
 
 ### 행정처분 이력 관리

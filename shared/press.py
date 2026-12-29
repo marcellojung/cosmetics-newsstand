@@ -1,6 +1,8 @@
 """Read public listing pages only, keeping the publisher's links and dates."""
 import re
 import subprocess
+import os
+from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -151,9 +153,12 @@ def _read(url):
         data = response.content
     except requests.exceptions.SSLError:
         # Some issuers need the system trust store and intermediate certificates.
-        # Retain HTTPS verification and use the macOS native trust chain.
-        proc = subprocess.run(['/usr/bin/curl','-q','--fail','--silent','--show-error',
-            '--location','--proto','=https','--max-time','18','-A',agent,url], capture_output=True)
+        # Keep TLS verification enabled using the platform trust store.
+        windows = os.name == 'nt'
+        curl = str(Path(os.environ['SystemRoot']) / 'System32/curl.exe') if windows else '/usr/bin/curl'
+        proc = subprocess.run([curl,'-q','--fail','--silent','--show-error',
+            '--location','--proto-redir','=https','--proto','=https','--max-time','18','-A',agent,url], capture_output=True,
+            creationflags=subprocess.CREATE_NO_WINDOW if windows else 0)
         if proc.returncode:
             raise
         data = proc.stdout
