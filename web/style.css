@@ -138,6 +138,10 @@ em,.tag.alert{background:#f1bd78;color:#372610}
 .caseLabels{font-size:13px;padding:11px 0;font-weight:700}
 .caseCompany button,.timelineRow button{font-size:17px;font-weight:750;text-align:left;line-height:1.45}
 .caseCompany .tag,.caseCompany small,.caseDates small,.event small,.caseText b{display:block;width:fit-content;margin-top:4px}
+.tag.archived{color:var(--ink);border:1px solid var(--line)}
+#violation small,#violation summary{color:var(--muted);font-size:13px}
+#violation summary{cursor:pointer;margin-top:8px}
+.caseTabs button.selected{text-decoration:underline;text-underline-offset:7px;text-decoration-thickness:2px}
 .caseDates,.timelineRow time{font-variant-numeric:tabular-nums;font-size:14px}
 .caseDates small,.caseButtons{font-size:13px}
 .caseButtons button{font-size:14px;font-weight:700;gap:4px;margin-bottom:3px}

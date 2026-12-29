@@ -24,6 +24,19 @@ function toast(message) {
   timer=setTimeout(()=>$('toast').hidden=true,2800)
 }
 function receive(payload, running=false, automatic=false) {
+  // Detail-only saves must not recreate the search form while the user types.
+  if(payload?.sanctions?.last && db?.sanctions?.last===payload.sanctions.last &&
+     db.sanctions.attempt===payload.sanctions.attempt && db.attempt===payload.attempt &&
+     state.busy===running && scheduled===automatic){
+    for(const [id,r] of Object.entries(payload.sanctions.records)){
+      const old=db.sanctions.records[id]
+      if(old && r.details?.length>(old.details?.length||0)){
+        old.details=r.details
+        if($('violation')?.dataset.id===id)window.receiveDetail(id,r.details[r.details.length-1])
+      }
+    }
+    return
+  }
   state.busy=running
   scheduled=automatic
   if(payload){

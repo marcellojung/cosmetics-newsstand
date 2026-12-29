@@ -143,13 +143,14 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         if !monitoring { lastCheck = Date() }
         display()
         DispatchQueue.global(qos:.utility).async {
-            let ok = (try? run(arguments(force) + (monitoring ? ["--monitor"] : []))) == true
+            let ok = (try? run(arguments(force) + ["--foreground"] + (monitoring ? ["--monitor"] : []))) == true
             DispatchQueue.main.async {
                 self.busy = false
                 self.display()
                 if !ok { self.web.evaluateJavaScript("window.problem('수집기를 실행하지 못했습니다. 앱을 다시 빌드해 주세요.')") }
                 else if force { self.web.evaluateJavaScript("toast(failed ? '수집 현황에서 실패한 출처를 확인해 주세요.' : '오늘 호를 갱신했습니다.')") }
             }
+            if ok { _ = try? run(arguments() + ["--backfill"]) }
         }
     }
 
@@ -159,7 +160,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
             let process = Process()
             let pipe = Pipe()
             process.executableURL = URL(fileURLWithPath:arguments()[0])
-            process.arguments = ["-B",assets.appendingPathComponent("sanctions.py").path,number]
+            process.arguments = ["-B",assets.appendingPathComponent("collector.py").path,"--detail",number]
             process.standardOutput = pipe
             process.standardError = FileHandle.nullDevice
             var fields: [String:String] = [:]

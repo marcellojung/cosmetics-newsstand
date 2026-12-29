@@ -8,13 +8,17 @@ import shutil
 import sys
 from collector import ROOT, catalog, save
 
+version = Path('VERSION').read_text(encoding='utf-8').strip()
+if not re.fullmatch(r'[1-9][0-9]{0,3}\.(?:0|[1-9][0-9]?)\.(?:0|[1-9][0-9]?)', version):
+    raise ValueError('VERSION 파일의 앱 버전을 확인하세요.')
+
 app = Path('dist/화장품 뉴스 스탠드.app/Contents')
 res = app / 'Resources'
 res.mkdir(parents=True, exist_ok=True)
 with (app / 'Info.plist').open('wb') as f:
     plistlib.dump(dict(CFBundleExecutable="Stand", CFBundleName="화장품 뉴스 스탠드",
         CFBundleDisplayName="화장품 뉴스 스탠드", CFBundleIdentifier="local.cosmeticsnewsstand.app",
-        CFBundleVersion="1", CFBundleShortVersionString="1.0", CFBundlePackageType="APPL",
+        CFBundleVersion=version, CFBundleShortVersionString=version, CFBundlePackageType="APPL",
         CFBundleIconFile="Icon", LSMinimumSystemVersion="14.0", NSHighResolutionCapable=True,
         NSPrincipalClass="NSApplication",LSApplicationCategoryType="public.app-category.news"), f)
 for name in ('collector.py','press.py','notices.py','sanctions.py'):

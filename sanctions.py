@@ -96,12 +96,15 @@ def update(previous, current, stamp):
             changes.append(dict(id=key, at=stamp, event=event,
                                 before={k:old[k] for k in FIELDS} if old else None,
                                 after={k:item[k] for k in FIELDS}))
-        records[key] = dict(item, first=old['first'] if old else stamp,
+        records[key] = dict(item, first=old['first'] if old else stamp, lastSeen=stamp,
                             revision=stamp if event or not old else old['revision'])
+        if old and old.get('details'):
+            records[key]['details'] = old['details']
     for key in records.keys()-current.keys():
         old = records[key]
         if not old.get('missing'):
-            records[key] = dict(old, missing=stamp, revision=stamp)
+            records[key] = dict(old, missing=stamp, revision=stamp,
+                                lastSeen=old.get('lastSeen') or previous.get('last'))
             changes.append(dict(id=key, at=stamp, event='missing',
                                 before={k:old[k] for k in FIELDS}, after=None))
     return dict(last=stamp,attempt=stamp,baseline=previous.get('baseline') or stamp,
@@ -141,6 +144,21 @@ def detail(number):
         raise ValueError('원문 번호 확인 실패')
     url = BASE + 'getItem?' + urlencode(dict(dispsApplySeq=number,searchTypeCode='C'))
     return parse_detail(_read(url))
+
+
+def needs_detail(record):
+    versions = record.get('details', [])
+    return not versions or (not record.get('missing') and
+                            versions[-1]['revision'] != record['revision'])
+
+
+def snapshot(record, fields, stamp):
+    # Require the company in the official detail to match the retained listing.
+    normalize = lambda s: re.sub(r'\s+|주식회사|\(주\)|㈜|유한회사|\(유\)', '', s).casefold()
+    name = normalize(fields.get('company', ''))
+    if not name or name != normalize(record['company']) or not fields.get('violation'):
+        raise ValueError('상세 업체명 또는 위반 내용 확인 실패')
+    return dict(fields, at=stamp, revision=record['revision'])
 
 
 if __name__ == '__main__':

@@ -5,7 +5,7 @@ const Monitoring = (() => {
   const official=r=>external(base+'getItem?dispsApplySeq='+encodeURIComponent(r.id)+'&searchTypeCode=C','처분 원문')
   const label = (kind,txt)=>'<span class="tag '+kind+'">'+esc(txt)+'</span>'
   const fmt = t => t ? t.slice(0,10).replaceAll('-','.')+' '+t.slice(11,16) : '확인 전'
-  const prefs={q:'',kind:'',from:'',to:'',tab:'listed',limit:25,focus:'',unread:false}
+  const prefs={q:'',kind:'',from:'',to:'',tab:'all',limit:25,focus:'',unread:false}
   const kinds=['광고','판매','제조','수입','등록취소','과징금','시정명령','기타']
   let watches, readTo, data, records, changes, feed, groups, unseen, fresh
   function setup(){
@@ -41,72 +41,86 @@ const Monitoring = (() => {
     const diff=Object.entries(Tracker.fields).filter(([field])=>c.before[field]!==c.after[field])
     return diff.map(([field,name])=>'<div class="diff"><b>'+name+'</b><p>이전 · '+esc(c.before[field]||'미기재')+'</p><p>변경 · '+esc(c.after[field]||'미기재')+'</p></div>').join('')
   }
-  const lookups = new Map()
+  function savedDetails(record, pending=false) {
+    const versions=record.details||[]
+    const latest=versions[versions.length-1]
+    const outdated=latest && !record.missing && latest.revision!==record.revision
+    const status=pending?'상세 원문을 확인하고 있습니다…':'저장된 상세 정보가 없습니다. '+official(record)
+    if(!latest)return '<p>'+status+'</p>'
+    const fields=d=>'<dl><dt>위반 내용</dt><dd>'+esc(d.violation)+'</dd><dt>근거 법령</dt><dd>'+esc(d.law||'미기재')+'</dd></dl>'
+    return (outdated?'<p class="warning">이전 기록입니다. '+(pending?status:'변경 후 상세 원문을 확인하지 못했습니다.')+'</p>':'')+
+      fields(latest)+'<small>상세 원문 저장 '+fmt(latest.at)+'</small>'+
+      versions.slice(0,-1).reverse().map(d=>'<details><summary>이전 상세 기록 · '+fmt(d.at)+'</summary>'+fields(d)+'</details>').join('')
+  }
   function showDetail(number, fields) {
     const record=data.records[number]
     if(!record)return
-    const valid=fields.violation && (!fields.company||Tracker.normalize(fields.company)===Tracker.normalize(record.company))
-    if(valid)lookups.set(number,{revision:record.revision,fields})
+    if(fields.violation && fields.revision===record.revision){
+      record.details??=[]
+      if(!record.details.some(d=>d.revision===fields.revision))record.details.push(fields)
+    }
     const target=$('violation')
     if(!target||target.dataset.id!==number)return
-    target.innerHTML=valid?'<dl><dt>위반 내용</dt><dd>'+esc(fields.violation)+'</dd><dt>근거 법령</dt><dd>'+esc(fields.law||'원문 참조')+'</dd></dl>':
-      '<p>상세 정보를 확인하지 못했습니다. '+official(record)+'</p>'
+    target.innerHTML=savedDetails(record)
   }
   window.receiveDetail=showDetail
   function detail(id) {
     const r=data.records[id]
     if(!r)return
     const events=changes.filter(c=>c.id===id)
+    const latest=r.details?.[r.details.length-1]
+    const fetchDetail=native&&(!latest||(!r.missing&&latest.revision!==r.revision))
     const keyword=Tracker.company(r.company)
     const related=feed.filter(a=>a.article&&Tracker.matches(a.text,keyword))
     $('modalTitle').textContent=r.company
     $('details').innerHTML='<div class="caseInfo"><div class="caseTools">'+official(r)+trackButton(keyword,'업체 추적')+'</div>'+
-      (r.missing?'<p class="warning">현재 공개 목록에 없습니다. 처분 취소 여부는 원문에서 확인해 주세요.</p>':'')+
-      '<dl><dt>처분일자</dt><dd>'+r.date+'</dd><dt>공개종료일자</dt><dd>'+r.until+'</dd>'+(r.product?'<dt>품목명</dt><dd>'+esc(r.product)+'</dd>':'')+
+      (r.missing?'<p class="warning">'+fmt(r.missing)+'에 공개 목록에서 빠진 것을 확인했습니다. 이 사실만으로 처분 취소 여부를 알 수 없습니다.</p>':'')+
+      '<dl><dt>공고 번호</dt><dd>'+esc(id)+'</dd><dt>처분일자</dt><dd>'+r.date+'</dd><dt>공개종료일자</dt><dd>'+r.until+'</dd>'+(r.product?'<dt>품목명</dt><dd>'+esc(r.product)+'</dd>':'')+
       '<dt>처분명</dt><dd>'+esc(r.action)+'</dd></dl>'+
-      (native&&!r.missing?'<div id="violation" data-id="'+id+'" role="status">위반 내용과 근거 법령을 불러오는 중…</div>':'')+
+      '<div id="violation" data-id="'+id+'" role="status">'+savedDetails(r,fetchDetail)+'</div>'+
       '<p>공개종료일은 게시 종료일입니다. 실제 업무정지 기간은 처분명과 원문에서 확인하세요.</p>'+
-      '<h3>목록 변동 이력</h3>'+events.map(c=>'<div class="event">'+fmt(c.at)+' · '+Tracker.eventLabels[c.event]+changeDetails(c)+'</div>').join('')+
+      '<h3>목록 변동 이력</h3>'+
+      (r.lastSeen||!r.missing?'<p>마지막 공개 확인 '+fmt(r.lastSeen||data.last)+'</p>':'')+
+      events.map(c=>'<div class="event">'+fmt(c.at)+' · '+Tracker.eventLabels[c.event]+changeDetails(c)+'</div>').join('')+
       (!events.some(c=>c.event==='new')?'<div class="event">'+fmt(r.first)+' · 최초 수집</div>':'')+
       '<h3>업체명과 일치하는 기사·공지 '+related.length+'건</h3>'+
       (related.length?'<p>동일한 표현이 포함된 자료입니다. 해당 처분과의 관련성은 원문에서 확인하세요.</p>'+related.slice(0,6).map(a=>'<div class="event">'+link(a.article)+'<small>'+meta(a.article)+'</small></div>').join(''):'<p>현재 수집된 자료에 일치하는 보도가 없습니다.</p>')+
       '<button class="chip" data-timeline="'+esc(keyword)+'">이슈 흐름 보기 '+icon('newer')+'</button></div>'
     if(!$('modal').open)$('modal').showModal()
     $('modal').scrollTop=0
-    if(native&&!r.missing){
-      const cache=lookups.get(id)
-      if(cache?.revision===r.revision)showDetail(id,cache.fields)
-      else send({detail:id})
-    }
+    if(fetchDetail)send({detail:id})
   }
   function row(r,c=null){
     const info=c?(c.after||c.before):r
     const pending=unseen.find(x=>x.id===r.id)
-    const tag=c?label('alert',Tracker.eventLabels[c.event]):pending?label('alert',Tracker.eventLabels[pending.event]):''
+    const tag=c?label('alert',Tracker.eventLabels[c.event]):r.missing?label('archived','목록에서 빠짐'):pending?label('alert',Tracker.eventLabels[pending.event]):''
     return '<article class="caseRow"><div class="caseCompany"><button data-case="'+r.id+'">'+esc(info.company)+'</button>'+tag+
-      (c?'<small>'+fmt(c.at)+' 확인</small>':'')+'</div><div class="caseText">'+(info.product?'<b>'+esc(info.product)+'</b>':'')+esc(info.action)+
+      (c?'<small>'+fmt(c.at)+' 확인</small>':r.missing?'<small>'+fmt(r.missing)+' 확인</small>':'')+'</div><div class="caseText">'+(info.product?'<b>'+esc(info.product)+'</b>':'')+esc(info.action)+
       (c?changeDetails(c):'')+'</div><div class="caseDates"><span>'+info.date+'</span><small>공개 종료 '+info.until+'</small></div>'+
-      '<div class="caseButtons"><button data-case="'+r.id+'">상세 보기 '+icon('newer')+'</button>'+official(r)+'</div></article>'
+      '<div class="caseButtons"><button data-case="'+r.id+'">'+(r.missing?'기록 보기':'상세 보기')+' '+icon('newer')+'</button>'+official(r)+'</div></article>'
   }
   const more=count=>count>prefs.limit?'<button class="chip more" data-mon="more">더 보기 · '+(count-prefs.limit)+'건 남음</button>':''
   function listCases(){
     const changeMode=prefs.tab==='changes'
-    let entries=changeMode?changes.map(c=>({c,r:data.records[c.id]})):records.filter(r=>!r.missing).map(r=>({r}))
+    const missing=records.filter(r=>r.missing)
+    const visible=prefs.tab==='missing'?missing:prefs.tab==='listed'?records.filter(r=>!r.missing):records
+    let entries=changeMode?changes.map(c=>({c,r:data.records[c.id]})):visible.map(r=>({r}))
     entries=entries.filter(({c,r})=>{
       const info=c?(c.after||c.before):r
-      return Tracker.matches(Tracker.text(info)+(c?.before?'|'+Tracker.text(c.before):''),prefs.q)&&
+      return Tracker.matches(Tracker.text(info)+'|'+r.id+(c?.before?'|'+Tracker.text(c.before):''),prefs.q)&&
         (!prefs.kind||Tracker.kind(info).includes(prefs.kind))&&
         (!prefs.from||info.date>=prefs.from)&&(!prefs.to||info.date<=prefs.to)
     })
     const chosen=!!(prefs.kind||prefs.from||prefs.to||prefs.q)
-    return '<div class="caseTabs"><button data-mon="listed" class="'+(!changeMode?'selected':'')+'">공개 목록 '+(data.count??'–')+'</button>'+
-      '<button data-mon="changes" class="'+(changeMode?'selected':'')+'">변동 이력 '+changes.length+' '+badge(unseen.length)+'</button>'+
+    const tab=(key,name,count,extra='')=>'<button data-mon="'+key+'" aria-pressed="'+(prefs.tab===key)+'" class="'+(prefs.tab===key?'selected':'')+'">'+name+' '+count+extra+'</button>'
+    return '<div class="caseTabs">'+tab('all','전체 이력',records.length)+tab('listed','공개 목록',data.count??'–')+
+      tab('missing','목록에서 빠짐',missing.length)+tab('changes','변동 이력',changes.length,unseen.length?' <em>미확인 '+unseen.length+'</em>':'')+
       (changeMode&&unseen.length?'<button class="chip" data-mon="read">전체 변동 확인 처리</button>':'')+
       (chosen?'<span>검색 결과 '+entries.length+'건</span><button data-mon="clear">필터 초기화</button>':'')+'</div>'+
       (prefs.from&&prefs.to&&prefs.from>prefs.to?'<p class="warning">시작일이 종료일보다 늦습니다.</p>':'')+
       (entries.length?'<div class="caseRow caseLabels"><span>업체명</span><span>처분명 · 대상 품목</span><span>처분일자</span><span>확인</span></div>'+
       entries.slice(0,prefs.limit).map(({r,c})=>row(r,c)).join('')+more(entries.length):
-      '<p class="empty">'+(chosen?'검색 조건과 일치하는 기록이 없습니다.':!data.last?'화장품 공개 목록을 아직 확인하지 못했습니다.':'첫 수집 이후 확인된 변동이 없습니다.')+'</p>')
+      '<p class="empty">'+(chosen?'검색 조건과 일치하는 기록이 없습니다.':!data.last?'화장품 공개 목록을 아직 확인하지 못했습니다.':prefs.tab==='missing'?'현재 공개 목록에서 빠진 기록이 없습니다.':'첫 수집 이후 확인된 변동이 없습니다.')+'</p>')
   }
   function header(title, intro){
     return '<div class="monitorHead"><div><h2>'+title+'</h2><p>'+intro+'</p></div>'+
@@ -118,7 +132,7 @@ const Monitoring = (() => {
       '<form id="caseSearch"><div class="field"><input type="search" id="caseQ" aria-label="행정처분 검색" placeholder="업체명, 제품명, 처분 내용 검색" value="'+esc(prefs.q)+'" maxlength="100"></div>'+
       '<button class="chip">검색</button><select id="caseType" aria-label="처분 유형"><option value="">모든 유형</option>'+choices+'</select>'+
       '<label>처분일 <span class="dateControl" data-hint="시작일"><input type="date" id="caseFrom" aria-label="처분일 검색 시작" value="'+prefs.from+'"></span></label> ~ <span class="dateControl" data-hint="종료일"><input type="date" id="caseTo" aria-label="처분일 검색 종료" value="'+prefs.to+'"></span></form>'+
-      '<div class="monitorNote"><span>공개 종료는 게시 기한입니다. 업무정지 기간은 처분명에서 확인하세요.</span>'+trackButton(prefs.q)+'</div>'+
+      '<div class="monitorNote"><span>공개 목록에서 빠진 처분도 이 Mac에 보관합니다. 목록에서 빠졌다는 사실만으로 처분 취소 여부를 알 수 없습니다.</span>'+trackButton(prefs.q)+'</div>'+
       '<section id="caseResults">'+listCases()+'</section>'
   }
   function watchesView(){
@@ -187,7 +201,7 @@ const Monitoring = (() => {
     switch(mon){
       case 'refresh':state.busy=true;send('monitor');break
       case 'clear':Object.assign(prefs,{q:'',kind:'',from:'',to:'',limit:25});break
-      case 'changes':case 'listed':prefs.tab=mon;prefs.limit=25;break
+      case 'changes':case 'listed':case 'missing':case 'all':prefs.tab=mon;prefs.limit=25;break
       case 'read':readTo=changes.length;write('readTo',readTo);break
       case 'more':prefs.limit+=25;break
       case 'unread':prefs.unread=!prefs.unread;break

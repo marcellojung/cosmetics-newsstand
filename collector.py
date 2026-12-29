@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 import sanctions
@@ -162,12 +163,76 @@ def run(root, force=False, monitor_only=False):
         return db
 
 
+def records(path):
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding='utf-8')).get('sanctions', {}).get('records', {})
+
+
+def archive_detail(root, number):
+    path = root / 'archive.json'
+    row = records(path)[number]
+    if not sanctions.needs_detail(row):
+        return row['details'][-1]
+    fields = sanctions.detail(number)
+    entry = sanctions.snapshot(row, fields, datetime.now(KST).isoformat(timespec='seconds'))
+    # The HTTP request runs outside the lock. Recheck the version before merging.
+    with (root / 'collect.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        db = json.loads(path.read_text(encoding='utf-8'))
+        latest = db['sanctions']['records'][number]
+        if latest['revision'] != row['revision']:
+            raise ValueError('조회 중 목록 변경')
+        if not sanctions.needs_detail(latest):
+            return latest['details'][-1]
+        latest.setdefault('details', []).append(entry)
+        save(path, db)
+    return entry
+
+
+def backfill(root):
+    # Both the app and the scheduled reader can start this job.
+    with (root / 'details.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        rows = records(root / 'archive.json').values()
+        pending = sorted((r for r in rows if sanctions.needs_detail(r)),
+                         key=lambda r: (not r.get('missing'), r['until']))
+        failures = 0
+        for i, row in enumerate(pending):
+            if i:
+                time.sleep(1)
+            try:
+                archive_detail(root, row['id'])
+                failures = 0
+            except ValueError:
+                # Expired pages may no longer have a detail table.
+                continue
+            except Exception:
+                failures += 1
+                if failures >= 3:
+                    break
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--monitor", action="store_true")
+    parser.add_argument("--detail")
+    parser.add_argument("--backfill", action="store_true")
+    parser.add_argument("--foreground", action="store_true")
     args = parser.parse_args()
+    if args.detail:
+        print(json.dumps(archive_detail(args.root, args.detail), ensure_ascii=False))
+        raise SystemExit
+    if args.backfill:
+        backfill(args.root)
+        raise SystemExit
     result = run(args.root, args.force,args.monitor)
+    if not args.foreground:
+        backfill(args.root)
     for name, status in result["status"].items():
         print(name, status["error"] or status["count"])

@@ -66,6 +66,60 @@ class MonitoringTests(TestCase):
         self.assertTrue(s.due(self.base,NOW+timedelta(days=1)))
         self.assertTrue(s.due(dict(self.base,error='timeout'),NOW+timedelta(hours=1)))
 
+    def test_retained_detail_and_version_history(self):
+        fields = dict(company=self.one['company'], violation='저장된 위반 내용', law='기존 법령')
+        with TemporaryDirectory() as tmp, patch.object(s,'detail',return_value=fields) as fetch:
+            root=Path(tmp)
+            path=root/'archive.json'
+            collector.save(path,dict(sanctions=self.base))
+            collector.backfill(root)
+            collector.backfill(root)
+            fetch.assert_called_once_with('100')
+            self.base['records']=collector.records(path)
+            other=dict(self.one,id='101')
+            missing=s.update(self.base,{'101':other},'t1')
+            self.assertEqual(missing['records']['100']['lastSeen'],NOW.isoformat())
+            collector.save(path,dict(sanctions=missing))
+            self.assertEqual(collector.archive_detail(root,'100')['law'],'기존 법령')
+            fetch.assert_called_once_with('100')
+            back=s.update(missing,{'100':dict(self.one,action='수정'),'101':other},'t2')
+            collector.save(path,dict(sanctions=back))
+            fetch.return_value=dict(fields,company='다른 업체')
+            with self.assertRaises(ValueError):
+                collector.archive_detail(root,'100')
+            fetch.return_value=dict(fields,law='새 법령')
+            collector.archive_detail(root,'100')
+            self.assertEqual([v['law'] for v in collector.records(path)['100']['details']],
+                             ['기존 법령','새 법령'])
+
+    def test_prior_missing_record_and_offline(self):
+        older=s.update(self.base,{},'t1')
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            path=root/'archive.json'
+            collector.save(path,dict(sanctions=older))
+            with patch.object(s,'detail',side_effect=TimeoutError):
+                collector.backfill(root)
+            self.assertEqual(collector.records(path),older['records'])
+            with patch.object(s,'detail',return_value=dict(company=self.one['company'],violation='보관')):
+                collector.backfill(root)
+            row=collector.records(path)['100']
+            self.assertEqual(row['details'][0]['violation'],'보관')
+            self.assertEqual(row['missing'],'t1')
+
+    def test_reject_race_with_list_refresh(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            path=root/'archive.json'
+            collector.save(path,dict(sanctions=self.base))
+            def change_during_request(number):
+                collector.save(path,dict(sanctions=s.update(self.base,{},'t1')))
+                return dict(company=self.one['company'],violation='기존 상세')
+            with patch.object(s,'detail',side_effect=change_during_request),self.assertRaises(ValueError):
+                collector.archive_detail(root,'100')
+            self.assertEqual(collector.records(path)['100']['missing'],'t1')
+            self.assertNotIn('details',collector.records(path)['100'])
+
     def test_detail(self):
         html='<table><tr><th>업종</th><td>화장품책임판매</td></tr><tr><th>위반내용</th><td>예시</td></tr><tr><th>근거법령</th><td>근거</td></tr></table>'
         self.assertEqual(s.parse_detail(html)['violation'],'예시')
