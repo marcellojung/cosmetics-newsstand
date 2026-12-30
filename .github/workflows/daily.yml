@@ -22,7 +22,18 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install --require-hashes -r web/requirements.lock
-      - run: python web/sync.py --daily
+      - name: Check collector and feed separation
+        run: |
+          python -m unittest discover -s shared
+          python web/tests/test_sync.py
+      - name: Refresh feeds when the writer is configured
+        run: |
+          if [ -z "$STAND_WRITER_TOKEN" ]; then
+            echo "::warning::Daily refresh skipped. STAND_WRITER_TOKEN is not configured."
+            echo "수집 전용 토큰이 등록되지 않아 검증만 실행했습니다. 자료는 갱신되지 않았습니다." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python web/sync.py --daily
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
