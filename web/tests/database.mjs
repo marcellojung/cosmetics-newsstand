@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 const schema = readFileSync(new URL('../schema.sql',import.meta.url),'utf8')
+const writer=readFileSync(new URL('../writer.sql',import.meta.url),'utf8')
 const db=new PGlite()
 await db.exec(`create role anon;
 create role authenticated;
@@ -11,10 +12,22 @@ create function auth.uid() returns uuid language sql as $$select current_setting
 ${schema}
 insert into auth.users select ('00000000-0000-0000-0000-00000000000'||i)::uuid,'user'||i||'@example.org',case when i<5 then now() end from generate_series(1,5) i;
 select stand_private.bootstrap('user1@example.org');
-set role service_role;
-insert into public.stand_feeds(kind,payload) values ('news','{}'),('sanctions','{}'),('archive','[]');
-reset role;
+${writer}
+insert into stand_private.writers select k,encode(sha256(convert_to(k,'UTF8')),'hex') from unnest(array['seed','daily']) k;
 set role anon;
+do $$
+declare data jsonb:='{"news":{"items":{"1":{}}},"sanctions":{"records":{"1":{}},"changes":[1]},"archive":[{}]}';
+begin
+  begin perform public.stand_sync('bad','load'); raise exception 'bad auth'; exception when insufficient_privilege then null; end;
+  begin perform public.stand_sync('daily','seed',data); raise exception 'daily seed'; exception when insufficient_privilege then null; end;
+  assert public.stand_sync('seed','seed',data)='true'::jsonb;
+  begin perform public.stand_sync('seed','seed',data); raise exception 'seed reuse'; exception when insufficient_privilege then null; end;
+  assert public.stand_sync('daily','load')=data-'archive';
+  begin perform public.stand_sync('daily','write',data); raise exception 'archive write'; exception when insufficient_privilege then null; end;
+  begin perform public.stand_sync('daily','write',jsonb_set(data-'archive','{sanctions,changes}','[]'));
+    raise exception 'lost history'; exception when raise_exception then assert sqlerrm like 'Existing notices%'; end;
+  assert public.stand_sync('daily','write',data-'archive')='true'::jsonb;
+end $$;
 do $$begin
   assert not has_table_privilege('public.stand_feeds','SELECT');
   assert not has_function_privilege('public.stand_members()','execute');

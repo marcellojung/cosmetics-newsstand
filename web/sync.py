@@ -1,6 +1,6 @@
 """Seed once from the private desktop archive or refresh the two live feeds."""
 import argparse
-from datetime import date, datetime, timezone
+from datetime import date
 import json
 import os
 from pathlib import Path
@@ -59,31 +59,29 @@ def workbook_records(path):
 class Feeds:
     def __init__(self):
         project=os.environ['SUPABASE_URL']
-        key=os.environ['SUPABASE_SECRET_KEY']
-        if not re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co',project) or not key.startswith('sb_secret_'):
-            raise ValueError('Check private collector configuration')
-        self.url=project+'/rest/v1/stand_feeds'
+        key=os.environ['SUPABASE_PUBLISHABLE_KEY']
+        self.token=os.environ['STAND_WRITER_TOKEN']
+        if not re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co',project) or not key.startswith('sb_publishable_'):
+            raise ValueError('Check collector configuration')
+        self.url=project+'/rest/v1/rpc/stand_sync'
         self.headers={'apikey':key,'Content-Type':'application/json'}
 
-    def load(self):
-        response=requests.get(self.url,headers=self.headers,params={'select':'kind,payload','kind':'in.(news,sanctions)'},timeout=90,allow_redirects=False)
+    def request(self,operation,feeds=None):
+        batch={'operation':operation,'credential':self.token,'feeds':feeds}
+        response=requests.post(self.url,headers=self.headers,json=batch,timeout=90,allow_redirects=False)
         if response.status_code!=200:
-            raise RuntimeError(f'Read failed ({response.status_code})')
-        rows={r['kind']:r['payload'] for r in response.json()}
-        if set(rows)!={'news','sanctions'}:
+            raise RuntimeError(f'{operation} failed ({response.status_code})')
+        return response.json()
+
+    def load(self):
+        rows=self.request('load')
+        if not rows or set(rows)!={'news','sanctions'}:
             raise RuntimeError('Seed data missing. No data was written.')
         return {**rows['news'],'sanctions':rows['sanctions']}
 
     def write(self,feeds,initial=False):
-        stamp=datetime.now(timezone.utc).isoformat()
-        batch=[dict(kind=k,payload=v,updated_at=stamp) for k,v in feeds.items()]
-        # A plain INSERT for first-time migration cannot overwrite an existing feed.
-        headers=dict(self.headers)
-        if not initial:
-            headers['Prefer']='resolution=merge-duplicates,return=minimal'
-        response=requests.post(self.url,headers=headers,json=batch,timeout=90,allow_redirects=False)
-        if response.status_code not in (200,201,204):
-            raise RuntimeError(f'Write failed ({response.status_code})')
+        if self.request('seed' if initial else 'write',feeds) is not True:
+            raise RuntimeError('Write not confirmed')
 
 
 def daily(remote):

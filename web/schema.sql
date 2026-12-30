@@ -12,6 +12,8 @@ create table stand_private.decisions(
   at timestamptz not null default now(),
   actor uuid, subject uuid not null, old_grade text not null, new_grade text not null
 );
+alter table stand_private.members enable row level security;
+alter table stand_private.decisions enable row level security;
 revoke all on all tables in schema stand_private from public,anon,authenticated;
 
 -- A newly verified account has no grant. An email change requires reapproval.

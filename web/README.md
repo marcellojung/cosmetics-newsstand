@@ -16,10 +16,10 @@
 
 ## 운영 준비
 
-1. 빈 Supabase 프로젝트에서 SQL Editor로 [schema.sql](schema.sql)을 한 번 실행합니다. 다른 앱과 프로젝트를 공유하면 안 됩니다. 인증된 계정 목록이 이 앱의 가입 요청 목록입니다.
+1. 빈 Supabase 프로젝트에서 SQL Editor로 [schema.sql](schema.sql)과 [writer.sql](writer.sql)을 순서대로 한 번 실행합니다. 다른 앱과 프로젝트를 공유하면 안 됩니다. 인증된 계정 목록이 이 앱의 가입 요청 목록입니다.
 2. Authentication에서 이메일 인증을 활성화하고 Site URL과 허용 Redirect URL에 실제 Pages 주소 전체를 등록합니다. 기본 주소는 `https://marcellojung.github.io/cosmetics-newsstand/`입니다. [이메일 링크 로그인](https://supabase.com/docs/guides/auth/auth-email-passwordless)을 사용합니다. 팀 외의 주소로 발송하려면 [SMTP 연결](https://supabase.com/docs/guides/auth/auth-smtp)이 필요합니다.
 3. 프로젝트 URL과 `sb_publishable_`로 시작하는 공개용 키를 GitHub Actions 변수 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`로 등록합니다. 비밀 키는 빌드 변수로 쓰지 않습니다.
-4. 저장소 Settings → Pages에서 GitHub Actions를 선택하고 [site.yml](automation/site.yml)을 `.github/workflows/site.yml`에 등록합니다. Node 24와 Python 3.14 환경에서 웹 빌드 및 검증 후 `dist/site`만 배포합니다. 기존 dist 전체나 검수용 HTML은 배포하지 않습니다.
+4. 저장소 Settings → Pages에서 GitHub Actions를 선택합니다. [사이트 배포](../.github/workflows/site.yml)는 Node 24와 Python 3.14 환경에서 웹 빌드 및 검증 후 `dist/site`만 배포합니다. 기존 dist 전체나 검수용 HTML은 배포하지 않습니다.
 5. 소유자가 웹에서 이메일 인증을 마치면 SQL Editor에서 본인의 인증된 이메일로 `select stand_private.bootstrap('소유자 이메일');`을 한 번 실행합니다. 첫 가입자에게 자동으로 권한을 부여하지 않습니다. 웹의 승인 상태 확인을 누릅니다.
 6. 로컬의 신뢰할 수 있는 환경에서 기존 자료를 먼저 검사합니다. Python에 shared/requirements.txt와 openpyxl이 필요합니다.
 
@@ -27,9 +27,16 @@
 python3 web/sync.py --seed "/path/to/archive.json" --xlsx "/path/to/archive.xlsx"
 ```
 
-이 단계는 건수만 확인합니다. 초기 이관은 전용 프로젝트 URL과 비밀 키를 로컬 환경 변수 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`로 설정한 후 위 명령에 `--upload`를 추가합니다. 기존 데이터가 있으면 덮어쓰지 않습니다. 공고 시트 중 주요 10개 열과 원본 위치만 사용하고, 엑셀 원본과 다른 시트는 전송하지 않습니다.
+이 단계는 건수만 확인합니다. 로컬에서 독립적인 난수 토큰 두 개를 각각 32바이트 이상으로 생성합니다. 토큰 문자열의 UTF-8 바이트를 SHA-256으로 해시한 소문자 16진수 값만 SQL Editor에서 등록합니다. 원문과 해시 모두 저장소에 커밋하지 않습니다.
 
-7. 자동 수집 전용 Supabase 비밀 키를 별도로 발급해 저장소 Actions **Secret** `SUPABASE_SECRET_KEY`에 등록합니다. 이 키는 RLS를 우회하므로 저장소에 쓰기 권한이 있는 사용자와 자동화 파일 변경을 제한합니다. [daily.yml](automation/daily.yml)을 `.github/workflows/daily.yml`에 등록하고 수동 실행으로 결과를 확인합니다. 한국 시간 06시 10분과 07시 25분에 실행하며, 두 번째는 수집기가 실패·누락 여부를 검사합니다. 실행 지연이 가능합니다. GitHub의 [예약 실행 조건](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)과 마지막 정상 수집 시각을 확인하세요.
+```sql
+insert into stand_private.writers(purpose,digest)
+values ('seed','초기 이관용 해시'),('daily','자동 수집용 해시');
+```
+
+초기 이관은 공개 연결 변수 두 개와 환경 변수 `STAND_WRITER_TOKEN`에 담은 초기 이관용 토큰으로 실행합니다. 위 명령에 `--upload`를 추가합니다. 기존 데이터가 있으면 덮어쓰지 않습니다. 공고 시트 중 주요 10개 열과 원본 위치만 사용합니다. 이관 성공 시 초기 토큰은 즉시 무효화됩니다.
+
+7. 자동 수집용 토큰만 저장소 Actions **Secret** `STAND_WRITER_TOKEN`에 등록하고 [자동 수집](../.github/workflows/daily.yml)을 수동 실행해 결과를 확인합니다. 이 토큰은 뉴스와 공식 공고만 읽고 갱신할 수 있습니다. 과거 공고와 변경 이벤트를 누락한 요청은 거부됩니다. 원본 보관 이력과 회원 관리에는 접근할 수 없습니다. 저장소 쓰기 권한과 워크플로 변경을 제한하세요. 한국 시간 06시 10분과 07시 25분에 실행하며, 두 번째는 수집기가 실패·누락 여부를 검사합니다. 실행 지연이 가능합니다. GitHub의 [예약 실행 조건](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)과 마지막 정상 수집 시각을 확인하세요.
 
 ## 로컬 검증
 
