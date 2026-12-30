@@ -1,0 +1,196 @@
+import {mountCases} from './cases.js'
+
+const $=id=>document.getElementById(id)
+const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
+const roles={admin:'관리자',operator:'운영자',monitor:'모니터',pending:'승인 대기',blocked:'접근 차단'}
+const allowed={admin:['news','cases','users'],operator:['news','cases'],monitor:['news']}
+
+function renderNews(feed,refresh){
+ const {items,byUrl}=News.prepare(feed)
+ const days=Object.keys(feed.editions).sort().reverse()
+ const page=$('page')
+ page.innerHTML='<div class="paper"><div class="edition"><strong id="updated"></strong><div class="actions"><select id="issues" aria-label="발행일"></select><button class="chip" id="refresh">새로고침</button></div></div>'+
+ '<div class="mast"><h1>화장품 뉴스 스탠드</h1><p>K-뷰티 · 산업 · 연구 · 정책을 한 장에</p></div><nav id="topics" aria-label="주제"></nav>'+
+ '<form id="search"><label for="query">주제별 모아보기</label><div class="field"><input type="search" id="query" placeholder="지난 호까지 검색" maxlength="120"></div><button class="chip">검색</button></form><section id="articles"></section></div>'
+ $('updated').textContent=feed.updated?'최근 수집 '+feed.updated.slice(0,16).replace('T',' '):'첫 발행 준비 중'
+ $('issues').innerHTML=days.map(d=>'<option>'+esc(d)+'</option>').join('')
+ $('refresh').onclick=refresh
+ let topic='1면',limit=40
+ const article=(a,lead=false)=>{
+  const h=lead?'h2':'h3'
+  const href=/^https?:\/\//i.test(a.url)?a.url:'#'
+  return '<article class="'+(lead?'lead':'headline')+'"><div class="kicker">'+esc(topic==='1면'?a.kinds[0]:topic)+'</div><'+h+'><a target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">'+esc(a.title)+'</a></'+h+'><div class="byline">'+esc(a.name)+' · '+esc(a.day)+'</div><p>'+esc(a.summary)+'</p></article>'
+ }
+ function draw(){
+  $('topics').innerHTML=News.topics.map(t=>'<button class="'+(topic===t?'active':'')+'" data-topic="'+esc(t)+'">'+esc(t)+'</button>').join('')
+  const q=$('query').value.trim()
+  let pool=q?News.search(items,q):(feed.editions[$('issues').value]||[]).map(u=>byUrl.get(u)).filter(Boolean).sort((a,b)=>b.day.localeCompare(a.day))
+  if(topic!=='1면')pool=pool.filter(a=>a.kinds.includes(topic))
+  if(!pool.length){$('articles').innerHTML='<p class="empty">표시할 기사가 없습니다.</p>';return}
+  if(!q&&topic==='1면'){
+   const {lead,grid,remaining,related,keywords}=News.front(pool)
+   const rest=[...related,...grid,...remaining]
+   $('articles').innerHTML='<div class="spread"><div class="front">'+article(lead,true)+rest.slice(0,limit).map(a=>article(a)).join('')+'</div><aside><div class="kicker">오늘의 키워드</div><img src="skincare.png" alt="">'+keywords.map(([w,n],i)=>'<button class="rank" data-word="'+esc(w)+'"><b>0'+(i+1)+'</b>'+esc(w)+'<span>'+n+'건</span></button>').join('')+'</aside></div>'
+   pool=rest
+  }else $('articles').innerHTML='<div class="topicHead"><h2>'+esc(q||topic)+' <small>'+pool.length+'건</small></h2></div>'+pool.slice(0,limit).map(a=>article(a)).join('')
+  if(pool.length>limit)$('articles').insertAdjacentHTML('beforeend','<button id="more" class="more chip">기사 더 보기</button>')
+ }
+ $('articles').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return
+  if(b.id==='more')limit+=40
+  else if(b.dataset.word){$('query').value=b.dataset.word;limit=40}
+  draw()
+ }
+ $('topics').onclick=e=>{if(e.target.dataset.topic){topic=e.target.dataset.topic;limit=40;draw()}}
+ $('issues').onchange=()=>{$('query').value='';limit=40;draw()}
+ $('search').onsubmit=e=>{e.preventDefault();limit=40;draw()}
+ $('query').oninput=e=>{if(!e.target.value)draw()}
+ draw()
+}
+
+function renderMembers(members,uid,decide){
+ $('page').innerHTML='<section class="paper"><h2>가입 승인·등급 관리</h2><p class="muted">이메일 인증을 마친 계정입니다. 승인 전에는 자료를 열 수 없습니다.</p><p class="muted">모니터는 뉴스, 운영자는 뉴스와 행정처분 이력을 봅니다. 관리자는 가입 승인과 등급 변경도 할 수 있습니다.</p><p id="adminMessage" role="status"></p><div id="members"></div></section>'
+ for(const m of members){
+  const row=document.createElement('div')
+  row.className='account'
+  row.innerHTML='<div><strong>'+esc(m.email)+'</strong><small>'+esc(roles[m.grade])+' · '+esc(m.joined.slice(0,10))+' 가입</small></div>'
+  if(m.uid===uid)row.insertAdjacentHTML('beforeend','<span class="tag">내 계정</span>')
+  else{
+   const select=document.createElement('select')
+   select.setAttribute('aria-label',m.email+' 등급')
+   for(const code of ['monitor','operator','admin','blocked'])select.add(new Option(roles[code]+' ('+code+')',code))
+   select.value=m.grade==='pending'?'monitor':m.grade
+   const button=document.createElement('button')
+   button.className='primary'
+   const update=()=>{
+    button.disabled=select.value===m.grade
+    button.textContent=select.value==='blocked'?'차단':m.grade==='pending'?'가입 승인':'등급 변경'
+   }
+   select.onchange=update;update()
+   button.onclick=async()=>{
+    const next=select.value
+    if(!window.confirm(m.email+' 계정의 상태를 '+roles[next]+'로 설정할까요?'))return
+    button.disabled=select.disabled=true
+    try{await decide(m,next)}
+    catch{
+     const msg=$('adminMessage')
+     if(msg)msg.textContent='처리할 수 없습니다. 목록을 다시 열고 계정 상태를 확인하세요.'
+     select.disabled=false;update()
+    }
+   }
+   row.append(select,button)
+  }
+  $('members').append(row)
+ }
+}
+
+export function start(client){
+ let grade='',uid='',generation=0,current='',checking=false
+ const rpc=async(name,args)=>{
+  const result=await client.rpc(name,args)
+  if(result.error)throw result.error
+  return result.data
+ }
+ function clear(){
+  generation++;current='';grade='';uid=''
+  $('page').replaceChildren();$('statusText').textContent='';$('grade').textContent=''
+  $('app').hidden=true;$('gate').hidden=false
+  $('cases').hidden=$('users').hidden=true
+ }
+ function gate(title,message,session){
+  clear()
+  $('title').textContent=title
+  $('help').hidden=!!session
+  $('signin').hidden=!!session
+  $('check').hidden=$('leave').hidden=!session
+  $('message').textContent=message
+ }
+ async function show(view){
+  if(!allowed[grade]?.includes(view))return
+  const id=++generation
+  current=view
+  $('page').replaceChildren()
+  $('statusText').textContent='불러오는 중…'
+  for(const k of ['news','cases','users'])$(k).classList.toggle('active',k===view)
+  try{
+   if(view==='users'){
+    const members=await rpc('stand_members')
+    if(id!==generation)return
+    renderMembers(members,uid,async(m,next)=>{
+     if(id!==generation)return
+     await rpc('stand_decide',{target_id:m.uid,expected_email:m.email,expected_grade:m.grade,new_grade:next})
+     if(id===generation)await show('users')
+    })
+   }else{
+    const kinds=view==='news'?['news']:['sanctions','archive']
+    const {data,error}=await client.from('stand_feeds').select('kind,payload').in('kind',kinds)
+    if(id!==generation)return
+    if(error)throw error
+    const feeds=Object.fromEntries(data.map(d=>[d.kind,d.payload]))
+    if(view==='news'&&feeds.news)renderNews(feeds.news,()=>show('news'))
+    else if(view==='cases'&&(feeds.sanctions||feeds.archive)){
+     const container=document.createElement('div')
+     $('page').append(container)
+     mountCases(container,feeds.sanctions||{},feeds.archive||[])
+    }else{
+     $('statusText').textContent='아직 준비된 자료가 없습니다. 잠시 후 다시 확인하세요.'
+     return
+    }
+   }
+   $('statusText').textContent=''
+  }catch{
+   if(id===generation)$('statusText').textContent='자료를 불러오지 못했습니다. 권한과 연결을 확인하고 다시 시도하세요.'
+  }
+ }
+ async function check(){
+  if(checking)return
+  checking=true
+  const id=generation
+  try{
+   const {data:{session}}=await client.auth.getSession()
+   if(id!==generation)return
+   if(!session){gate('로그인','',false);return}
+   const next=await rpc('stand_role')
+   if(id!==generation)return
+   if(!Object.hasOwn(allowed,next)){
+    gate(next==='pending'?'가입 승인 대기':'접근 제한',next==='pending'?'이메일 인증을 마쳤습니다. 관리자가 승인하면 이용할 수 있습니다.':'관리자에게 계정 상태를 문의하세요.',true)
+    return
+   }
+   if(grade===next&&uid===session.user.id)return
+   clear()
+   grade=next;uid=session.user.id
+   $('grade').textContent=roles[grade]
+   $('gate').hidden=true;$('app').hidden=false
+   $('cases').hidden=!allowed[grade].includes('cases')
+   $('users').hidden=grade!=='admin'
+   await show('news')
+  }catch{if(id===generation)gate('연결 확인','로그인 상태를 확인하지 못했습니다. 다시 시도하세요.',true)}
+  finally{checking=false}
+ }
+ async function logout(){
+  gate('로그인','',false)
+  $('email').value=''
+  try{await client.auth.signOut({scope:'local'})}finally{location.replace(location.pathname)}
+ }
+ $('signin').onsubmit=async e=>{
+  e.preventDefault()
+  const submit=e.target.querySelector('button')
+  submit.disabled=true
+  $('message').textContent='로그인 링크를 요청하고 있습니다.'
+  try{
+   const {error}=await client.auth.signInWithOtp({email:$('email').value.trim(),options:{emailRedirectTo:location.origin+location.pathname}})
+   if(error)throw error
+   $('message').textContent='메일의 로그인 링크를 이 브라우저에서 여세요. 첫 로그인 시 가입 승인을 요청합니다.'
+  }catch{$('message').textContent='링크를 발송할 수 없습니다. 이메일 주소와 발송 설정을 확인해 주세요.'}
+  finally{submit.disabled=false}
+ }
+ for(const k of ['news','cases','users'])$(k).onclick=()=>show(k)
+ $('check').onclick=check
+ $('logout').onclick=$('leave').onclick=logout
+ window.addEventListener('pageshow',e=>{if(e.persisted)check()})
+ window.addEventListener('pagehide',clear)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current)check()})
+ setInterval(()=>{if(!document.hidden&&current)check()},60000)
+ client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')gate('로그인','',false)})
+ return check()
+}

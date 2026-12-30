@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171917">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self'; connect-src PROJECT_ORIGIN; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>화장품 뉴스 스탠드</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="portal.css">
+<script src="news.js" defer></script>
+<script src="portal.js" defer></script>
+</head>
+<body>
+<section id="gate">
+ <div class="cover"><div class="overline">K-BEAUTY DAILY</div>
+ <h1>화장품 뉴스 스탠드</h1>
+ <p>산업 · 브랜드 · 연구 · 정책</p><img src="skincare.png" alt=""></div>
+ <div class="login">
+ <h2 id="title">로그인</h2>
+ <p id="help">처음 방문하셨다면 이메일 인증 후 관리자에게 가입 승인을 요청할 수 있습니다.</p>
+ <form id="signin"><label for="email">이메일</label>
+ <input type="email" id="email" autocomplete="email" placeholder="name@example.com" maxlength="254" required>
+ <button class="primary">로그인 링크 받기</button></form>
+ <p id="message" role="status" aria-live="polite"></p>
+ <button id="check" class="chip" hidden>승인 상태 확인</button>
+ <button id="leave" class="chip" hidden>로그아웃</button>
+ </div>
+</section>
+<section id="app" hidden>
+ <header><div class="shell bar">
+ <strong class="brand">화장품 뉴스 스탠드</strong>
+ <nav class="switch" aria-label="메뉴"><button id="news">뉴스 스탠드</button><button id="cases" hidden>행정처분</button><button id="users" hidden>가입 승인·등급 관리</button></nav>
+ <div class="right"><span id="grade"></span><button id="logout" class="chip">로그아웃</button></div>
+ </div></header>
+ <main class="shell"><div id="statusText" role="status"></div><div id="page"></div></main>
+</section>
+</body></html>

@@ -1,0 +1,44 @@
+# 화장품 뉴스 스탠드 웹
+
+기존 Mac·Windows 로컬 앱과 별도로 배포하는 브라우저용 화면입니다. GitHub Pages는 정적 화면과 공개용 프로젝트 연결 정보만 제공합니다. 로그인과 자료 조회에는 이 앱 전용 Supabase 프로젝트가 필요합니다. 로컬 앱과 기존 검수본은 이 로그인으로 잠기지 않습니다.
+
+| 등급 | 뉴스 및 공지 | 행정처분 전체·변경 이력 | 가입 승인·등급 관리 |
+|---|---|---|---|
+| admin | 조회 | 조회 | 승인, 등급 변경, 차단 |
+| operator | 조회 | 조회 | 불가 |
+| monitor | 조회 | 불가 | 불가 |
+| 비로그인, 승인 대기, 차단 | 불가 | 불가 | 불가 |
+
+- 처음 로그인할 때 이메일 링크를 같은 브라우저에서 엽니다. 인증을 마친 계정만 승인 목록에 나타납니다. 관리자는 신규 신청자의 이메일을 확인한 후 등급을 선택합니다. 승인 전 기본 상태는 대기입니다.
+- 관리자는 자신의 권한을 바꿀 수 없습니다. 등급이 바뀌면 데이터베이스는 다음 요청부터 새 권한을 확인합니다. 열린 화면은 1분마다, 그리고 화면으로 돌아올 때 다시 확인합니다. 이전에 이미 내려받은 자료는 회수되지 않습니다.
+- 승인·변경 일시, 처리자와 대상 계정 ID, 이전·새 등급은 비공개 decisions 테이블에 남습니다. 로그인 토큰은 메모리에만 보관하므로 새로고침이나 탭 종료 후에는 다시 로그인해야 합니다.
+- 전체 이력은 공식 공고와 과거 자료를 통합해 표시합니다. 업체명과 처분일이 겹치면 대조 후보로 묶고 원본을 따로 열어 봅니다. 공고일과 처분일을 구분하고, 변경 이력의 연도는 앱에서 변경을 확인한 날짜 기준입니다. 연도·분류·키워드 칩으로 필터링할 수 있습니다.
+
+## 운영 준비
+
+1. 빈 Supabase 프로젝트에서 SQL Editor로 [schema.sql](schema.sql)을 한 번 실행합니다. 다른 앱과 프로젝트를 공유하면 안 됩니다. 인증된 계정 목록이 이 앱의 가입 요청 목록입니다.
+2. Authentication에서 이메일 인증을 활성화하고 Site URL과 허용 Redirect URL에 실제 Pages 주소 전체를 등록합니다. 기본 주소는 `https://marcellojung.github.io/cosmetics-newsstand/`입니다. [이메일 링크 로그인](https://supabase.com/docs/guides/auth/auth-email-passwordless)을 사용합니다. 팀 외의 주소로 발송하려면 [SMTP 연결](https://supabase.com/docs/guides/auth/auth-smtp)이 필요합니다.
+3. 프로젝트 URL과 `sb_publishable_`로 시작하는 공개용 키를 GitHub Actions 변수 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`로 등록합니다. 비밀 키는 빌드 변수로 쓰지 않습니다.
+4. 저장소 Settings → Pages에서 GitHub Actions를 선택하고 [site.yml](automation/site.yml)을 `.github/workflows/site.yml`에 등록합니다. Node 24와 Python 3.14 환경에서 웹 빌드 및 검증 후 `dist/site`만 배포합니다. 기존 dist 전체나 검수용 HTML은 배포하지 않습니다.
+5. 소유자가 웹에서 이메일 인증을 마치면 SQL Editor에서 본인의 인증된 이메일로 `select stand_private.bootstrap('소유자 이메일');`을 한 번 실행합니다. 첫 가입자에게 자동으로 권한을 부여하지 않습니다. 웹의 승인 상태 확인을 누릅니다.
+6. 로컬의 신뢰할 수 있는 환경에서 기존 자료를 먼저 검사합니다. Python에 shared/requirements.txt와 openpyxl이 필요합니다.
+
+```sh
+python3 web/sync.py --seed "/path/to/archive.json" --xlsx "/path/to/archive.xlsx"
+```
+
+이 단계는 건수만 확인합니다. 초기 이관은 전용 프로젝트 URL과 비밀 키를 로컬 환경 변수 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`로 설정한 후 위 명령에 `--upload`를 추가합니다. 기존 데이터가 있으면 덮어쓰지 않습니다. 공고 시트 중 주요 10개 열과 원본 위치만 사용하고, 엑셀 원본과 다른 시트는 전송하지 않습니다.
+
+7. 자동 수집 전용 Supabase 비밀 키를 별도로 발급해 저장소 Actions **Secret** `SUPABASE_SECRET_KEY`에 등록합니다. 이 키는 RLS를 우회하므로 저장소에 쓰기 권한이 있는 사용자와 자동화 파일 변경을 제한합니다. [daily.yml](automation/daily.yml)을 `.github/workflows/daily.yml`에 등록하고 수동 실행으로 결과를 확인합니다. 한국 시간 06시 10분과 07시 25분에 실행하며, 두 번째는 수집기가 실패·누락 여부를 검사합니다. 실행 지연이 가능합니다. GitHub의 [예약 실행 조건](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)과 마지막 정상 수집 시각을 확인하세요.
+
+## 로컬 검증
+
+```sh
+python3 web/tests/test_sync.py
+cd web
+npm ci --ignore-scripts
+npm test
+npm run build
+```
+
+빌드는 실제 공개용 연결 변수를 사용합니다. 권한 테스트는 PGlite 임시 PostgreSQL에서 인증 사용자와 UID 함수를 대체해 실행합니다. 화면 테스트는 가상 계정과 샘플 자료를 사용합니다. 배포 전 실제 인증 이메일, 세 등급 및 미승인 계정의 API 응답, 휴대폰의 로그인과 필터 동작도 별도로 확인합니다.

@@ -2,6 +2,10 @@
 
 Mac과 Windows에서 화장품 전문 매체와 기관 공지를 모아 읽고, 의약품안전나라 행정처분의 변경 이력을 보관하는 앱입니다. 수집 자료와 사용자 설정은 기기마다 따로 보관합니다.
 
+## 웹 버전 준비
+
+브라우저용 로그인, 가입 승인과 세 등급의 접근 제어를 [웹 버전 안내](web/README.md)에 정리했습니다. 아래 내용은 로컬 앱 기준입니다.
+
 ## 시작하기
 
 [최신 릴리스](https://github.com/marcellojung/cosmetics-newsstand/releases/latest)의 Assets에서 운영체제에 맞는 파일을 선택하세요. [변경 이력](CHANGELOG.md)에서 버전별 차이를 확인할 수 있습니다.

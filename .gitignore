@@ -7,3 +7,7 @@ __pycache__/
 dist/
 data/
 *.log
+
+web/node_modules/
+.env
+.env.*
