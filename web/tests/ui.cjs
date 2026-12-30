@@ -48,6 +48,10 @@ async function check(grade){
    year.value='2024';year.onchange()
    assert.equal(root.querySelectorAll('details').length,1)
    assert.match(root.querySelector('summary').textContent,/과거자료/)
+   const detail=root.querySelector('details')
+   detail.open=true
+   detail.dispatchEvent(new w.Event('toggle'))
+   assert.match(detail.querySelector('.body').textContent,/2024 공고 7행/)
    root.querySelector('[data-tab="changes"]').click()
    assert.match(root.querySelector('summary').textContent,/신규 공개/)
   }

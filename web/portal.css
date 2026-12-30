@@ -1,6 +1,6 @@
 [hidden]{display:none!important}
 body{background:#191a18}
-#gate{width:min(980px,92%);margin:clamp(28px,13vh,160px) auto;display:grid;grid-template-columns:1.18fr 1fr;align-items:center;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper)}
+#gate{width:min(980px,92%);margin:clamp(28px,13vh,160px) auto;display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);align-items:center;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper)}
 .cover{align-self:stretch;display:flex;flex-direction:column;background:#171917;padding:42px 40px 0;text-align:center}
 .cover h1{font-size:clamp(32px,4vw,48px);padding-top:18px;border-top:3px double var(--rule)}
 .overline{font:600 11px/2 system-ui;letter-spacing:.2em;color:var(--mint);padding-bottom:12px}
@@ -9,9 +9,9 @@ body{background:#191a18}
 .login{padding:clamp(24px,4vw,55px)}
 .login p,#statusText,.muted{color:var(--muted);font-size:14px}
 .login p{margin:12px 0;line-height:1.7}
-#signin{display:grid;gap:10px;border:0}
+#signin{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:0}
 #signin label{position:static;clip-path:none}
-#signin input{padding:13px 15px;border:1px solid #555650;border-radius:8px;background:#181916;font-size:16px}
+#signin input{width:100%;min-width:0;padding:13px 15px;border:1px solid #555650;border-radius:8px;background:#181916;font-size:16px}
 .primary{padding:11px 18px;background:var(--mint);color:var(--on);border-radius:8px;font-weight:bold}
 .primary:hover:not(:disabled){color:var(--on);background:#96dcbe}
 #message,.right span,#statusText{color:var(--mint)}
@@ -33,7 +33,7 @@ body{background:#191a18}
 #page .empty{padding:36px 0}
 #page .topicHead{flex-wrap:wrap;gap:8px}
 @media(max-width:760px){
- #gate{grid-template-columns:1fr;max-width:480px;margin-top:7vh}
+ #gate{grid-template-columns:minmax(0,1fr);max-width:480px;margin-top:7vh}
  .cover{padding:26px 24px 0}.cover img{max-height:135px}.cover p{margin-bottom:16px}
  .bar{gap:8px}.right{gap:7px}.right .chip{padding:6px 9px}.switch{flex-wrap:wrap;border-radius:18px}
  .switch button{font-size:13px;padding:7px 10px}.brand{font-size:15px}
