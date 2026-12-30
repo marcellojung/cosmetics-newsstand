@@ -26,11 +26,30 @@ ASSETS = {p.relative_to(WEB).as_posix(): p for p in WEB.rglob('*')
 PREF_KEYS = {'light', 'saved', 'watchlist', 'readTo'}
 
 
-def task(*args):
+def task_result(*args):
     name = 'CosmeticsNewsstand-' + hashlib.sha256(str(collector.ROOT).encode()).hexdigest()[:12]
     return subprocess.run([str(Path(os.environ['SystemRoot']) / 'System32/schtasks.exe'),
                            args[0], '/TN', name, *args[1:]], capture_output=True,
-                          creationflags=subprocess.CREATE_NO_WINDOW, timeout=20).returncode == 0
+                          creationflags=subprocess.CREATE_NO_WINDOW, timeout=20)
+
+
+def task(*args):
+    return task_result(*args).returncode == 0
+
+
+def remove_installed_task():
+    # A portable copy may own the task. Do not delete it on uninstall.
+    import xml.etree.ElementTree as ET
+    result = task_result('/Query', '/XML')
+    if result.returncode:
+        return
+    root = ET.fromstring(result.stdout)
+    exe = root.findtext('.//{*}Exec/{*}Command', '').strip('"')
+    args = root.findtext('.//{*}Exec/{*}Arguments', '')
+    if (Path(exe) == Path(sys.executable).with_name('pythonw.exe')
+            and str(HERE / 'app.py') in args and '--collect' in args):
+        if not task('/Delete', '/F'):
+            raise RuntimeError('예약 작업을 해제할 수 없습니다.')
 
 
 def scheduled():
@@ -122,6 +141,12 @@ class Host(ThreadingHTTPServer):
         self.url = 'http://' + self.host + self.prefix
 
 
+class DesktopHost(Host):
+    def service_actions(self):
+        # Poll even when no browser is connected, including after sleep.
+        self.stand.check()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Never record session URLs.
@@ -155,6 +180,8 @@ class Handler(BaseHTTPRequestHandler):
         if name == 'host.js':
             prefs = read_json(self.server.stand.prefs, {})
             script = (HERE / 'host.js').read_text(encoding='utf-8')
+            if isinstance(self.server, DesktopHost):
+                script = script.replace('/*TRAY*/false', 'true')
             return self.reply(script.replace('/*PREFERENCES*/{}', json.dumps(prefs)).encode(),
                               'text/javascript; charset=utf-8')
         if name in ASSETS:
@@ -206,7 +233,30 @@ def open_window(url):
         raise RuntimeError('브라우저를 열 수 없습니다.')
 
 
+def serve_desktop(host, commands):
+    # The native launcher owns the write end. Only a fixed open request is accepted.
+    server = threading.Thread(target=host.serve_forever, args=(0.5,), daemon=True)
+    server.start()
+    try:
+        for command in commands:
+            if command.strip() == b'open':
+                try:
+                    open_window(host.url)
+                except (OSError, RuntimeError) as exc:
+                    ctypes.windll.user32.MessageBoxW(None, str(exc), '뉴스 창 열기 실패', 16)
+    finally:
+        host.shutdown()
+        server.join()
+
+
 def main():
+    if '--uninstall' in sys.argv:
+        remove_installed_task()
+        return
+    if '--desktop' in sys.argv:
+        with DesktopHost(collector.ROOT) as host:
+            serve_desktop(host, sys.stdin.buffer)
+        return
     if '--collect' in sys.argv:
         collector.run(collector.ROOT)
         collector.backfill(collector.ROOT)
@@ -223,6 +273,6 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as exc:
-        if os.name != 'nt' or '--collect' in sys.argv:
+        if os.name != 'nt' or '--collect' in sys.argv or '--uninstall' in sys.argv:
             raise
         ctypes.windll.user32.MessageBoxW(None, f'앱을 열 수 없습니다.\n{exc}', '화장품 뉴스 스탠드', 16)

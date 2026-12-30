@@ -32,6 +32,7 @@ window.standHost = (() => {
   }
   return {
     postMessage,
+    tray: /*TRAY*/false,
     read:(k,fallback)=>prefs[k]??fallback,
     write(k,v) {
       prefs[k]=v

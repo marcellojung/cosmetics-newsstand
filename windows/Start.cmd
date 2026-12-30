@@ -1,6 +1,10 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if exist "..\Newsstand.exe" (
+    start "" "..\Newsstand.exe"
+    exit /b
+)
 if exist "..\runtime\pythonw.exe" (
     start "" "..\runtime\pythonw.exe" -B "%~dp0app.py"
     exit /b

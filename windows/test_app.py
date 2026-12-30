@@ -86,6 +86,72 @@ class HostTests(unittest.TestCase):
         with path.open('a') as c:
             app.collector.lock_file(c,blocking=False)
 
+    def test_tray_clock_without_browser(self):
+        # A sleeping PC can cross the daily cutoff between hourly checks.
+        stand = self.host.stand
+        six = datetime(2026, 12, 30, 6, 0, tzinfo=app.collector.KST)
+        stand.last_check = six - app.timedelta(minutes=3)
+        with patch.object(app, 'datetime') as clock, patch.object(stand, 'refresh') as refresh:
+            clock.now.return_value = six - app.timedelta(seconds=1)
+            app.DesktopHost.service_actions(self.host)
+            refresh.assert_not_called()
+            clock.now.return_value = six
+            app.DesktopHost.service_actions(self.host)
+            refresh.assert_called_once_with('ready')
+            refresh.reset_mock()
+            stand.last_check = six
+            clock.now.return_value = six + app.timedelta(hours=1)
+            app.DesktopHost.service_actions(self.host)
+            refresh.assert_called_once_with('ready')
+
+    def test_desktop_lifetime(self):
+        from threading import Event
+        import os
+        with patch.object(app, 'scheduled', return_value=False), \
+                app.DesktopHost(self.root) as host, patch.object(app, 'open_window') as opened, \
+                patch.object(host.stand, 'refresh') as refresh:
+            ready = Event()
+            refreshed = Event()
+            opened.side_effect = lambda url: ready.set()
+            refresh.side_effect = lambda command: refreshed.set()
+            reader, writer = os.pipe()
+            with os.fdopen(reader, 'rb') as commands:
+                with os.fdopen(writer, 'wb', buffering=0) as sender:
+                    desktop = Thread(target=app.serve_desktop, args=(host,commands), daemon=True)
+                    desktop.start()
+                    self.assertTrue(refreshed.wait(4))
+                    opened.assert_not_called()
+                    for _ in range(2):
+                        ready.clear()
+                        sender.write(b'ignored\nopen\n')
+                        self.assertTrue(ready.wait(4))
+                        self.assertEqual(opened.call_args.args, (host.url,))
+                    self.assertEqual(opened.call_count, 2)
+                    with urlopen(host.url+'host.js', timeout=3) as script:
+                        self.assertIn(b'tray: true', script.read())
+                    self.assertTrue(desktop.is_alive())
+                desktop.join(timeout=4)
+                self.assertFalse(desktop.is_alive())
+
+    def test_uninstall_only_own_scheduler(self):
+        from xml.etree import ElementTree as ET
+        from subprocess import CompletedProcess
+        exe = Path(sys.executable).with_name('pythonw.exe')
+        for binary, script, should_delete in [
+                (exe, app.HERE/'app.py', True),
+                (exe, self.root/'other.py', False),
+                (self.root/'pythonw.exe', app.HERE/'app.py', False)]:
+            node = ET.fromstring('<Task xmlns="urn:test"><Exec/></Task>')
+            ET.SubElement(node[0], 'Command').text = str(binary)
+            ET.SubElement(node[0], 'Arguments').text = f'-B "{script}" --collect'
+            result = CompletedProcess([], 0, ET.tostring(node, encoding='utf-16'))
+            with patch.object(app,'task_result',return_value=result), patch.object(app,'task') as task:
+                app.remove_installed_task()
+                if should_delete:
+                    task.assert_called_once_with('/Delete','/F')
+                else:
+                    task.assert_not_called()
+
     def test_start_browser(self):
         with patch.object(app, 'open_window') as start, patch.object(app,'scheduled',return_value=False), \
                 patch.object(app.collector,'ROOT', self.root), patch.object(app.Host,'handle_request',

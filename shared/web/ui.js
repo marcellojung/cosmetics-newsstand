@@ -134,8 +134,13 @@ function dialog(type) {
     Object.entries(db.sources).map(([k,s])=>{
       const status=db.status?.[k]
       return '<div class="sourceRow"><a href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.name)+' ↗</a><span>'+(status?.error?'수집 실패'+(status.last?' · 최근 성공 '+stamp(status.last):''):status?status.count+'건':'대기 중')+'</span></div>'
-    }).join('')+'<div class="sourceRow"><div>'+Monitoring.source()+' · 화장품 행정처분</div><span>'+(db.sanctions?.error?'수집 실패':db.sanctions?.last?stamp(db.sanctions.last)+' · '+db.sanctions.count+'건':'대기 중')+'</span></div><p>매일 06:00 (한국 시간) · '+(native?(scheduled?'앱을 닫아도 로그인 중 자동 수집':'앱 실행 중 자동 수집, 놓친 발행은 다음 실행 때 확인'):'검수본은 고정된 지면입니다. 자동 수집은 데스크톱 앱에서 실행됩니다.')+'</p>'+
-    (native?'<button class="chip" data-action="schedule">'+(scheduled?'백그라운드 수집 해제':'앱이 닫혀 있을 때도 수집')+'</button>':'')
+    }).join('')+'<div class="sourceRow"><div>'+Monitoring.source()+' · 화장품 행정처분</div><span>'+(db.sanctions?.error?'수집 실패':db.sanctions?.last?stamp(db.sanctions.last)+' · '+db.sanctions.count+'건':'대기 중')+'</span></div><p>매일 06:00 (한국 시간) · '+(window.standHost?.tray
+      ? '창을 닫아도 트레이에서 자동 수집합니다. 로그인 시 자동 실행은 트레이 아이콘을 우클릭해 설정하세요.'+
+        (scheduled?' 트레이 앱을 종료해도 로그인 중에는 예약 수집합니다.':'')
+      :native?(scheduled?'앱을 닫아도 로그인 중 자동 수집':'앱 실행 중 자동 수집, 놓친 발행은 다음 실행 때 확인'):'검수본은 고정된 지면입니다. 자동 수집은 데스크톱 앱에서 실행됩니다.')+'</p>'+
+    (native?'<button class="chip" data-action="schedule">'+(window.standHost?.tray
+        ? (scheduled?'종료 후 예약 수집 해제':'트레이 앱 종료 후에도 예약 수집')
+        : (scheduled?'백그라운드 수집 해제':'앱이 닫혀 있을 때도 수집'))+'</button>':'')
   $('modal').showModal()
 }
 function reset(day=days[0]||''){
