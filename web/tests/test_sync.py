@@ -17,6 +17,19 @@ class FeedTests(unittest.TestCase):
         self.assertNotIn('private',json.dumps(result['news']))
         self.assertEqual(set(result),{'news','sanctions'})
 
+    def test_safe_failure_summary(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as d:
+            output=Path(d)/'out'
+            summary=Path(d)/'summary'
+            self.db['status']={'kcii':{'error':'private'},'untrusted':{'error':'private'}}
+            self.db['sanctions']['error']='private'
+            with patch.dict(sync.os.environ,{'GITHUB_OUTPUT':str(output),'GITHUB_STEP_SUMMARY':str(summary)}):
+                sync.report_sources(self.db)
+            self.assertEqual(output.read_text().strip(),'sources=kcii,sanctions')
+            self.assertNotIn('private',summary.read_text())
+            self.assertIn('대한화장품산업연구원',summary.read_text())
+
     def test_missing_seed_stops_collection(self):
         remote=Mock()
         remote.load.side_effect=RuntimeError('missing')

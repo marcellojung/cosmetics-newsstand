@@ -1,3 +1,4 @@
+import {telegram} from './telegram.js'
 import {mountCases} from './cases.js'
 
 const $=id=>document.getElementById(id)
@@ -86,6 +87,7 @@ function renderMembers(members,uid,decide){
 
 export async function start(client){
  const callback=new URL(location.href)
+ if(callback.hash==='#approvals')sessionStorage.setItem('stand-view','users')
  const hash=new URLSearchParams(callback.hash.slice(1))
  const interrupted=callback.searchParams.has('error')||hash.has('error')||callback.searchParams.has('code')
  $('message').textContent='로그인 확인 중…'
@@ -126,6 +128,7 @@ export async function start(client){
      await rpc('stand_decide',{target_id:m.uid,expected_email:m.email,expected_grade:m.grade,new_grade:next})
      if(id===generation)await show('users')
     })
+    void telegram($('members').parentElement,rpc)
    }else{
     const kinds=view==='news'?['news']:['sanctions','archive']
     const {data,error}=await client.from('stand_feeds').select('kind,payload').in('kind',kinds)
@@ -172,7 +175,9 @@ export async function start(client){
    $('gate').hidden=true;$('app').hidden=false
    $('cases').hidden=!allowed[grade].includes('cases')
    $('users').hidden=grade!=='admin'
-   await show('news')
+   const approvals=grade==='admin'&&sessionStorage.getItem('stand-view')==='users'
+   sessionStorage.removeItem('stand-view')
+   await show(approvals?'users':'news')
   }catch{if(id===generation)gate('연결 확인','로그인 상태를 확인하지 못했습니다. 다시 시도하세요.',true)}
   finally{checking=false}
  }

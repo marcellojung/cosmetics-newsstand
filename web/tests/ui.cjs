@@ -20,7 +20,7 @@ async function check(grade){
  const calls=[],members=[{uid:'abc',email:'one@example.org',grade:'admin',joined:day},{uid:'def',grade:'pending',email:'two@example.org',joined:day}]
  const client={
   auth:{signInWithOAuth:async args=>{calls.push(args);return {error:Error('offline')}},getSession:async()=>({data:{session:grade?{user:{id:'abc'}}:null}}),onAuthStateChange(){}},
-  rpc:async(name,args)=>{calls.push(name);if(name==='stand_decide'){assert.equal(args.new_grade,'operator');assert.equal(args.target_id,'def');members[1].grade='operator'}
+  rpc:async(name,args)=>{calls.push(name);if(name==='stand_telegram')return {data:{configured:false,connected:false}};if(name==='stand_decide'){assert.equal(args.new_grade,'operator');assert.equal(args.target_id,'def');members[1].grade='operator'}
    return {data:name==='stand_role'?grade:members}},
   from:()=>({select:()=>({in:async(_,kinds)=>{calls.push(...kinds);return {data:kinds.map(kind=>({kind,payload:feeds[kind]}))}}})})
  }
@@ -66,6 +66,9 @@ async function check(grade){
   }
   await $('users').onclick()
   if(grade==='admin'){
+   await tick()
+   assert.ok(w.document.querySelector('.telegram input[type=password]'))
+   assert.equal(w.document.querySelector('.telegram input').value,'')
    const sel=$('members').querySelector('select')
    sel.value='operator';sel.onchange()
    await $('members').querySelector('button').onclick()
@@ -75,7 +78,7 @@ async function check(grade){
    assert.equal($('users').hidden,true)
    assert.equal($('cases').hidden,true)
    assert.ok(!$('page').textContent.includes('two@example.org'))
-  }else assert.ok(!calls.includes('stand_members'))
+  }else assert.ok(!calls.includes('stand_members')&&!calls.includes('stand_telegram'))
   w.dispatchEvent(new w.Event('pagehide'))
   assert.equal($('page').textContent,'')
   await tick()

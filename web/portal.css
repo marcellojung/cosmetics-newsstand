@@ -39,3 +39,9 @@ body{background:#191a18}
  .switch button{font-size:13px;padding:7px 10px}.brand{font-size:15px}
  #page{margin-top:12px}.account select{font-size:15px}
 }
+.telegram{margin:22px 0 12px;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.telegram summary{cursor:pointer;font-weight:700;color:var(--mint)}
+.telegram p{font-size:14px;line-height:1.65;margin:12px 0 4px}
+.telegram .controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.telegram input{flex:1 1 240px;max-width:440px;min-width:0;font-size:16px;border:1px solid #555650;border-radius:8px;background:#181916;padding:10px}
+.telegram .primary:hover{color:var(--on)}

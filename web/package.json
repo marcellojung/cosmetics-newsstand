@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "scripts": {
-    "test": "node tests/database.mjs && node tests/ui.cjs",
+    "test": "node tests/database.mjs && node tests/alerts.mjs && node tests/ui.cjs",
     "build": "python3 build.py"
   },
   "dependencies": {

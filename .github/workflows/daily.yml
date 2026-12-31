@@ -14,6 +14,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      sources: ${{ steps.refresh.outputs.sources }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,15 +28,48 @@ jobs:
         run: |
           python -m unittest discover -s shared
           python web/tests/test_sync.py
-      - name: Refresh feeds when the writer is configured
-        run: |
-          if [ -z "$STAND_WRITER_TOKEN" ]; then
-            echo "::warning::Daily refresh skipped. STAND_WRITER_TOKEN is not configured."
-            echo "수집 전용 토큰이 등록되지 않아 검증만 실행했습니다. 자료는 갱신되지 않았습니다." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          python web/sync.py --daily
+      - name: Refresh feeds
+        id: refresh
+        run: python web/sync.py --daily
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           STAND_WRITER_TOKEN: ${{ secrets.STAND_WRITER_TOKEN }}
+  report:
+    needs: sync
+    if: failure() && github.ref == 'refs/heads/main' && needs.sync.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 4
+    steps:
+      - name: Queue a private failure alert
+        env:
+          SOURCES: ${{ needs.sync.outputs.sources }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          STAND_WRITER_TOKEN: ${{ secrets.STAND_WRITER_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time
+          from http.client import HTTPSConnection
+          env = os.environ
+          origin = env['SUPABASE_URL']
+          if not re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co', origin):
+              raise SystemExit('Invalid project URL')
+          body = json.dumps(dict(credential=env['STAND_WRITER_TOKEN'],run_id=env['GITHUB_RUN_ID'],
+                                 attempt=env['GITHUB_RUN_ATTEMPT'],sources=env['SOURCES'].split(',')))
+          for delay in (0, 15, 45):
+              time.sleep(delay)
+              conn = HTTPSConnection(origin[8:], timeout=25)
+              try:
+                  conn.request('POST', '/rest/v1/rpc/stand_failure', body,
+                               {'apikey':env['SUPABASE_PUBLISHABLE_KEY'],'Content-Type':'application/json'})
+                  if conn.getresponse().status in (200, 204):
+                      break
+              except OSError:
+                  pass
+              finally:
+                  conn.close()
+          else:
+              raise SystemExit('Could not queue alert. Check the Supabase connection.')
+          PY

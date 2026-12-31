@@ -84,6 +84,25 @@ class Feeds:
             raise RuntimeError('Write not confirmed')
 
 
+def report_sources(current):
+    # Allowlisted source IDs only. Do not copy remote content to public workflow logs.
+    failures=[k for k in collector.SOURCES if current['status'].get(k,{}).get('error')]
+    names=[collector.SOURCES[k][0] for k in failures]
+    if current['sanctions'].get('error'):
+        failures.append('sanctions')
+        names.append('식약처 행정처분')
+    if os.getenv('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as out:
+            print('sources='+','.join(failures),file=out)
+    if os.getenv('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as out:
+            print('### 수집 결과',file=out)
+            print('미갱신 출처 — '+', '.join(names) if names else '모든 출처의 수집 상태가 정상입니다.',file=out)
+            if names:
+                print('실패한 출처는 이전 자료를 유지합니다.',file=out)
+    return failures
+
+
 def daily(remote):
     prior=remote.load()
     with TemporaryDirectory() as tmp:
@@ -97,7 +116,7 @@ def daily(remote):
             raise RuntimeError('Empty result. Existing feeds preserved.')
         if current!=prior:
             remote.write(split(current))
-        if current['sanctions'].get('error') or any(item.get('error') for item in current['status'].values()):
+        if report_sources(current):
             raise RuntimeError('Partial outage. See the next scheduled retry.')
 
 
