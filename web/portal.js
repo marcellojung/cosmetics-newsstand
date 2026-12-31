@@ -49,7 +49,7 @@ function renderNews(feed,refresh){
 }
 
 function renderMembers(members,uid,decide){
- $('page').innerHTML='<section class="paper"><h2>가입 승인·등급 관리</h2><p class="muted">이메일 인증을 마친 계정입니다. 승인 전에는 자료를 열 수 없습니다.</p><p class="muted">모니터는 뉴스, 운영자는 뉴스와 행정처분 이력을 봅니다. 관리자는 가입 승인과 등급 변경도 할 수 있습니다.</p><p id="adminMessage" role="status"></p><div id="members"></div></section>'
+ $('page').innerHTML='<section class="paper"><h2>가입 승인·등급 관리</h2><p class="muted">Google 로그인을 마친 계정입니다. 승인 전에는 자료를 열 수 없습니다.</p><p class="muted">모니터는 뉴스, 운영자는 뉴스와 행정처분 이력을 봅니다. 관리자는 가입 승인과 등급 변경도 할 수 있습니다.</p><p id="adminMessage" role="status"></p><div id="members"></div></section>'
  for(const m of members){
   const row=document.createElement('div')
   row.className='account'
@@ -84,7 +84,11 @@ function renderMembers(members,uid,decide){
  }
 }
 
-export function start(client){
+export async function start(client){
+ const callback=new URL(location.href)
+ const hash=new URLSearchParams(callback.hash.slice(1))
+ const interrupted=callback.searchParams.has('error')||hash.has('error')||callback.searchParams.has('code')
+ $('message').textContent='로그인 확인 중…'
  let grade='',uid='',generation=0,current='',checking=false
  const rpc=async(name,args)=>{
   const result=await client.rpc(name,args)
@@ -101,7 +105,8 @@ export function start(client){
   clear()
   $('title').textContent=title
   $('help').hidden=!!session
-  $('signin').hidden=!!session
+  $('google').hidden=!!session
+  $('google').disabled=false
   $('check').hidden=$('leave').hidden=!session
   $('message').textContent=message
  }
@@ -149,11 +154,15 @@ export function start(client){
   try{
    const {data:{session}}=await client.auth.getSession()
    if(id!==generation)return
-   if(!session){gate('로그인','',false);return}
+   if(!session){
+    if(interrupted)history.replaceState(null,'',location.pathname)
+    gate('로그인',interrupted?'로그인을 완료하지 못했습니다. 같은 브라우저에서 다시 시도해 주세요.':'',false)
+    return
+   }
    const next=await rpc('stand_role')
    if(id!==generation)return
    if(!Object.hasOwn(allowed,next)){
-    gate(next==='pending'?'가입 승인 대기':'접근 제한',next==='pending'?'이메일 인증을 마쳤습니다. 관리자가 승인하면 이용할 수 있습니다.':'관리자에게 계정 상태를 문의하세요.',true)
+    gate(next==='pending'?'가입 승인 대기':'접근 제한',next==='pending'?'가입 신청이 접수되었습니다. 관리자가 승인한 뒤 아래 버튼으로 확인하세요.':'관리자에게 계정 상태를 문의하세요.',true)
     return
    }
    if(grade===next&&uid===session.user.id)return
@@ -169,20 +178,21 @@ export function start(client){
  }
  async function logout(){
   gate('로그인','',false)
-  $('email').value=''
   try{await client.auth.signOut({scope:'local'})}finally{location.replace(location.pathname)}
  }
- $('signin').onsubmit=async e=>{
-  e.preventDefault()
-  const submit=e.target.querySelector('button')
-  submit.disabled=true
-  $('message').textContent='로그인 링크를 요청하고 있습니다.'
+ $('google').onclick=async()=>{
+  if($('google').hidden||$('google').disabled)return
+  $('google').disabled=true
+  $('message').textContent='Google 계정 선택 화면으로 이동합니다.'
   try{
-   const {error}=await client.auth.signInWithOtp({email:$('email').value.trim(),options:{emailRedirectTo:location.origin+location.pathname}})
+   const {error}=await client.auth.signInWithOAuth({provider:'google',options:{
+    redirectTo:new URL('.',location.href).href,queryParams:{prompt:'select_account'}
+   }})
    if(error)throw error
-   $('message').textContent='메일의 로그인 링크를 이 브라우저에서 여세요. 첫 로그인 시 가입 승인을 요청합니다.'
-  }catch{$('message').textContent='링크를 발송할 수 없습니다. 이메일 주소와 발송 설정을 확인해 주세요.'}
-  finally{submit.disabled=false}
+  }catch{
+   $('message').textContent='Google 로그인에 연결하지 못했습니다. 다시 시도해 주세요.'
+   $('google').disabled=false
+  }
  }
  for(const k of ['news','cases','users'])$(k).onclick=()=>show(k)
  $('check').onclick=check

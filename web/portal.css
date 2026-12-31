@@ -9,9 +9,9 @@ body{background:#191a18}
 .login{padding:clamp(24px,4vw,55px)}
 .login p,#statusText,.muted{color:var(--muted);font-size:14px}
 .login p{margin:12px 0;line-height:1.7}
-#signin{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:0}
-#signin label{position:static;clip-path:none}
-#signin input{width:100%;min-width:0;padding:13px 15px;border:1px solid #555650;border-radius:8px;background:#181916;font-size:16px}
+#google{width:100%;min-height:46px;padding:10px 16px;background:#fff;color:#1f1f1f;border:1px solid #747775;border-radius:23px;font:500 15px/1.4 system-ui,sans-serif}
+#google:hover{background:#e9effb}
+#google:focus-visible{outline:3px solid var(--mint);outline-offset:4px}
 .primary{padding:11px 18px;background:var(--mint);color:var(--on);border-radius:8px;font-weight:bold}
 .primary:hover:not(:disabled){color:var(--on);background:#96dcbe}
 #message,.right span,#statusText{color:var(--mint)}

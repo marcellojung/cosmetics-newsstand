@@ -19,7 +19,7 @@ async function check(grade){
  const w=dom.window, $=id=>w.document.getElementById(id)
  const calls=[],members=[{uid:'abc',email:'one@example.org',grade:'admin',joined:day},{uid:'def',grade:'pending',email:'two@example.org',joined:day}]
  const client={
-  auth:{getSession:async()=>({data:{session:grade?{user:{id:'abc'}}:null}}),onAuthStateChange(){}},
+  auth:{signInWithOAuth:async args=>{calls.push(args);return {error:Error('offline')}},getSession:async()=>({data:{session:grade?{user:{id:'abc'}}:null}}),onAuthStateChange(){}},
   rpc:async(name,args)=>{calls.push(name);if(name==='stand_decide'){assert.equal(args.new_grade,'operator');assert.equal(args.target_id,'def');members[1].grade='operator'}
    return {data:name==='stand_role'?grade:members}},
   from:()=>({select:()=>({in:async(_,kinds)=>{calls.push(...kinds);return {data:kinds.map(kind=>({kind,payload:feeds[kind]}))}}})})
@@ -31,7 +31,16 @@ async function check(grade){
   if(!grade||['blocked','pending'].includes(grade)){
    assert.equal($('app').hidden,true)
    assert.equal(calls.includes('news'),false)
-   assert.equal($('signin').hidden,!!grade)
+   assert.equal($('signin'),null)
+   assert.equal($('google').hidden,!!grade)
+   if(!grade){
+    await $('google').onclick()
+    assert.equal(calls[0].provider,'google')
+    assert.equal(calls[0].options.redirectTo,'https://example.org/newsstand/')
+    assert.equal(calls[0].options.queryParams.prompt,'select_account')
+    assert.equal($('google').disabled,false)
+    assert.match($('message').textContent,/다시 시도/)
+   }
    return
   }
   assert.ok($('page').textContent.includes(article.title))

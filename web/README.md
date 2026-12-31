@@ -9,7 +9,7 @@
 | monitor | 조회 | 불가 | 불가 |
 | 비로그인, 승인 대기, 차단 | 불가 | 불가 | 불가 |
 
-- 처음 로그인할 때 이메일 링크를 같은 브라우저에서 엽니다. 인증을 마친 계정만 승인 목록에 나타납니다. 관리자는 신규 신청자의 이메일을 확인한 후 등급을 선택합니다. 승인 전 기본 상태는 대기입니다.
+- Google 계정으로 로그인합니다. 기존 회원은 이전에 인증한 이메일과 같은 Google 계정을 선택합니다. 인증을 마친 계정만 승인 목록에 나타납니다. 관리자는 신규 신청자의 이메일을 확인한 후 등급을 선택합니다. 승인 전 기본 상태는 대기입니다.
 - 관리자는 자신의 권한을 바꿀 수 없습니다. 등급이 바뀌면 데이터베이스는 다음 요청부터 새 권한을 확인합니다. 열린 화면은 1분마다, 그리고 화면으로 돌아올 때 다시 확인합니다. 이전에 이미 내려받은 자료는 회수되지 않습니다.
 - 승인·변경 일시, 처리자와 대상 계정 ID, 이전·새 등급은 비공개 decisions 테이블에 남습니다. 로그인 토큰은 메모리에만 보관하므로 새로고침이나 탭 종료 후에는 다시 로그인해야 합니다.
 - 전체 이력은 공식 공고와 과거 자료를 통합해 표시합니다. 업체명과 처분일이 겹치면 대조 후보로 묶고 원본을 따로 열어 봅니다. 공고일과 처분일을 구분하고, 변경 이력의 연도는 앱에서 변경을 확인한 날짜 기준입니다. 연도·분류·키워드 칩으로 필터링할 수 있습니다.
@@ -17,7 +17,7 @@
 ## 운영 준비
 
 1. 빈 Supabase 프로젝트에서 SQL Editor로 [schema.sql](schema.sql)과 [writer.sql](writer.sql)을 순서대로 한 번 실행합니다. 다른 앱과 프로젝트를 공유하면 안 됩니다. 인증된 계정 목록이 이 앱의 가입 요청 목록입니다.
-2. Authentication에서 이메일 인증을 활성화하고 Site URL과 허용 Redirect URL에 실제 Pages 주소 전체를 등록합니다. 기본 주소는 `https://marcellojung.github.io/cosmetics-newsstand/`입니다. [이메일 링크 로그인](https://supabase.com/docs/guides/auth/auth-email-passwordless)을 사용합니다. 팀 외의 주소로 발송하려면 [SMTP 연결](https://supabase.com/docs/guides/auth/auth-smtp)이 필요합니다.
+2. Authentication의 Site URL과 Redirect URL에 실제 Pages 주소 전체를 등록합니다. 기본 주소는 `https://marcellojung.github.io/cosmetics-newsstand/`입니다. [Google OAuth 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)에서 웹 클라이언트를 만들고 원본에 Pages의 도메인, 리디렉션 URI에 전용 Supabase의 `/auth/v1/callback` 주소를 등록합니다. 클라이언트 ID와 보안 비밀은 Supabase의 Google 제공자 설정에만 저장합니다. 이메일을 요구하고 nonce 검사를 유지합니다.
 3. 프로젝트 URL과 `sb_publishable_`로 시작하는 공개용 키를 GitHub Actions 변수 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`로 등록합니다. 비밀 키는 빌드 변수로 쓰지 않습니다.
 4. 저장소 Settings → Pages에서 GitHub Actions를 선택합니다. [사이트 배포](../.github/workflows/site.yml)는 Node 24와 Python 3.14 환경에서 웹 빌드 및 검증 후 `dist/site`만 배포합니다. 기존 dist 전체나 검수용 HTML은 배포하지 않습니다.
 5. 소유자가 웹에서 이메일 인증을 마치면 SQL Editor에서 본인의 인증된 이메일로 `select stand_private.bootstrap('소유자 이메일');`을 한 번 실행합니다. 첫 가입자에게 자동으로 권한을 부여하지 않습니다. 웹의 승인 상태 확인을 누릅니다.
