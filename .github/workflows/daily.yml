@@ -1,75 +1,18 @@
-name: Daily news and sanctions
+name: Collector checks (manual only)
 on:
-  schedule:
-    - cron: '10 21 * * *' # 06:10 KST
-    - cron: '25 22 * * *' # 07:25 KST, retry failures after at least one hour
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: newsstand-collector
-  cancel-in-progress: false
 jobs:
-  sync:
-    if: github.ref == 'refs/heads/main'
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    outputs:
-      sources: ${{ steps.refresh.outputs.sources }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v7
         with:
-          python-version: '3.14'
-      - run: python -m pip install --require-hashes -r web/requirements.lock
-      - name: Check collector and feed separation
-        run: |
-          python -m unittest discover -s shared
-          python web/tests/test_sync.py
-      - name: Refresh feeds
-        id: refresh
-        run: python web/sync.py --daily
-        env:
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-          STAND_WRITER_TOKEN: ${{ secrets.STAND_WRITER_TOKEN }}
-  report:
-    needs: sync
-    if: failure() && github.ref == 'refs/heads/main' && needs.sync.result == 'failure'
-    runs-on: ubuntu-latest
-    permissions: {}
-    timeout-minutes: 4
-    steps:
-      - name: Queue a private failure alert
-        env:
-          SOURCES: ${{ needs.sync.outputs.sources }}
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-          STAND_WRITER_TOKEN: ${{ secrets.STAND_WRITER_TOKEN }}
-        run: |
-          python3 - <<'PY'
-          import json, os, re, time
-          from http.client import HTTPSConnection
-          env = os.environ
-          origin = env['SUPABASE_URL']
-          if not re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co', origin):
-              raise SystemExit('Invalid project URL')
-          body = json.dumps(dict(credential=env['STAND_WRITER_TOKEN'],run_id=env['GITHUB_RUN_ID'],
-                                 attempt=env['GITHUB_RUN_ATTEMPT'],sources=env['SOURCES'].split(',')))
-          for delay in (0, 15, 45):
-              time.sleep(delay)
-              conn = HTTPSConnection(origin[8:], timeout=25)
-              try:
-                  conn.request('POST', '/rest/v1/rpc/stand_failure', body,
-                               {'apikey':env['SUPABASE_PUBLISHABLE_KEY'],'Content-Type':'application/json'})
-                  if conn.getresponse().status in (200, 204):
-                      break
-              except OSError:
-                  pass
-              finally:
-                  conn.close()
-          else:
-              raise SystemExit('Could not queue alert. Check the Supabase connection.')
-          PY
+          node-version: '24'
+      - run: npm ci --prefix web --ignore-scripts
+      - run: node supabase/test-seoul.mjs
