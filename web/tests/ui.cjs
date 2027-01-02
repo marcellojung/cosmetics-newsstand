@@ -12,6 +12,7 @@ const news={items:{[url]:article},editions:{[day]:[url]},sources:{sample:{name:'
 const sanctions={records:{123:{id:'123',date:day,company:'표본',action:'광고업무정지',details:[{violation:'의약품 오인'}]}},
  changes:[{event:'new',at:day,id:'123',after:{company:'표본',date:day,action:'광고업무정지'}}]}
 const archive=[{d:'2024-01-01',co:'과거자료',kind:'CLAIM',cat:'의약품 오인',when:'공고일',ref:['2024 공고 7행'],act:'광고업무정지'}]
+archive.push({...archive[0],co:'㈜ 표 본',d:day,when:'처분일',why:'중복원문',ref:['2026 공고 9행']})
 const feeds={news,sanctions,archive}
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 async function check(grade){
@@ -51,11 +52,34 @@ async function check(grade){
    const root=$('page').firstChild.shadowRoot
    assert.equal(root.getElementById('allCount').textContent,'2')
    assert.equal(root.getElementById('changeCount').textContent,'1')
+   assert.equal(root.getElementById('liveCount').textContent,'1')
+   assert.deepEqual([...root.querySelectorAll('#tabs button')].map(b=>b.firstChild.textContent),['전체','공개','변경이력'])
+   assert.doesNotMatch(root.textContent,/대조 후보/)
    const status=root.getElementById('status')
+   assert.equal(status.querySelector('[value="pair"]'),null)
+   const q=root.getElementById('q')
+   q.value='중복원문';q.oninput()
+   assert.equal(root.querySelectorAll('details').length,0)
+   q.value='';q.oninput()
+   const first=root.querySelector('details')
+   first.open=true
+   first.dispatchEvent(new w.Event('toggle'))
+   assert.match(first.textContent,/공개 중/)
+   assert.equal(first.querySelectorAll('.panel').length,1)
+   assert.doesNotMatch(first.textContent,/중복원문/)
    assert.match(status.querySelector('[value="excel"]').textContent,/엑셀 이력 1건/)
    status.value='excel';status.onchange()
    assert.equal(root.querySelectorAll('details').length,1)
    assert.match(root.querySelector('summary').textContent,/과거자료/)
+   root.querySelector('[data-tab="live"] span').click()
+   assert.equal(root.querySelectorAll('details').length,1)
+   assert.match(root.querySelector('summary').textContent,/공개 중/)
+   assert.ok(status.hidden && root.getElementById('eventStatus').hidden && root.getElementById('kind').hidden)
+   assert.equal(root.querySelector('[data-tab="live"]').getAttribute('aria-pressed'),'true')
+   assert.equal(root.getElementById('year').querySelector('[value="2024"]'),null)
+   root.getElementById('clear').click()
+   assert.match(root.querySelector('summary').textContent,/공개 중/)
+   root.querySelector('[data-tab="all"]').click()
    status.value='all';status.onchange()
    root.querySelector('[data-key="의약품 오인"]').click()
    const year=root.getElementById('year')
@@ -68,6 +92,7 @@ async function check(grade){
    assert.match(detail.querySelector('.body').textContent,/2024 공고 7행/)
    root.querySelector('[data-tab="changes"]').click()
    assert.match(root.querySelector('summary').textContent,/신규 공개/)
+   assert.ok(!root.getElementById('eventStatus').hidden && status.hidden)
   }
   await $('users').onclick()
   if(grade==='admin'){
