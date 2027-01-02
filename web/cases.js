@@ -1,6 +1,6 @@
 // Data is fetched only after database authorization. The template contains no records.
 const norm=s=>s.toLowerCase().replace(/주식회사|㈜|\(주\)|\s/g,'')
-const labels={new:'신규 공개',missing:'목록에서 빠짐',changed:'내용 변경',returned:'재공개'}
+const labels={new:'신규 공개',missing:'공개종료',changed:'내용 변경',returned:'재공개'}
 
 // Match only a disposition date, never the date of a bulletin. The key is
 // for suppressing legacy Excel rows, not for collapsing distinct notice IDs.
@@ -66,8 +66,8 @@ nav button:focus-visible{outline:2px solid #7bdbbc;outline-offset:2px}
 <div class="filters">
 <input id="q" type="search" placeholder="업체명, 제품명, 위반 내용 검색 · Enter로 키워드 추가" aria-label="검색어 입력 후 Enter로 키워드 추가">
 <select id="year" aria-label="연도"></select>
-<select id="eventStatus" aria-label="변경 유형" hidden><option value="">전체 변경 유형</option><option value="new">신규 공개</option><option value="missing">목록에서 빠짐</option><option value="changed">내용 변경</option><option value="returned">재공개</option></select>
-<select id="status" aria-label="자료 구분"><option value="all">전체 자료</option><option value="excel">엑셀 이력</option><option value="missing">목록에서 빠짐</option></select>
+<select id="eventStatus" aria-label="변경 유형" hidden><option value="">전체 변경 유형</option><option value="new">신규 공개</option><option value="missing">${labels.missing}</option><option value="changed">내용 변경</option><option value="returned">재공개</option></select>
+<select id="status" aria-label="자료 구분"><option value="all">전체 자료</option><option value="excel">엑셀 이력</option><option value="missing">${labels.missing}</option></select>
 <select id="kind" aria-label="분류"><option value="">전체 분류</option><option>CLAIM</option><option>RA</option><option>QC</option></select><button id="clear">초기화</button></div>
 <div id="choices"><div class="chips" id="reasons" role="group" aria-label="처분 사유"></div><div class="chips" id="actions" role="group" aria-label="처분 유형"></div><div class="chips" id="custom"></div></div>
 <div id="guide">같은 줄에서는 하나라도 일치하면 표시합니다. 다른 줄의 조건과 직접 추가한 검색어는 모두 적용합니다.</div>
@@ -75,7 +75,7 @@ nav button:focus-visible{outline:2px solid #7bdbbc;outline-offset:2px}
 <section id="list"></section><button id="more">더 보기</button>
 `
  const $=s=>root.getElementById(s),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-const types={live:'공개 중',missing:'목록에서 빠짐',excel:'엑셀 이력'}
+const types={live:'공개 중',missing:labels.missing,excel:'엑셀 이력'}
 const fields={company:'업체명',product:'제품명',action:'처분명',date:'처분일',until:'공개종료일'}
 const lists=caseLists(sanctions,archive)
 const keywords={
@@ -119,14 +119,14 @@ function updateYears(){
  $('year').value=years.includes(prev)?prev:''
 }
 function panel(r){
- const vals=[['출처',r.src==='excel'?'모니터링 엑셀':'의약품안전나라'],[r.when==='공고일'?'공고일':'처분일',r.d||'미기재'],['분류',r.kind],['처분 사유',r.cat],['품목 수',r.n],['제품명',r.prod],['위반 내용',r.why],['광고 출처',r.media],['처분명',r.act],['처분기간',r.period],['근거 법령',r.law],['이전 상세 기록',r.older],['공개종료일',r.until],['목록 이탈 확인',r.missing], [r.src==='excel'?'엑셀 위치':'공고 번호',r.ref.join(' · ')]]
+ const vals=[['출처',r.src==='excel'?'모니터링 엑셀':'의약품안전나라'],[r.when==='공고일'?'공고일':'처분일',r.d||'미기재'],['분류',r.kind],['처분 사유',r.cat],['품목 수',r.n],['제품명',r.prod],['위반 내용',r.why],['광고 출처',r.media],['처분명',r.act],['처분기간',r.period],['근거 법령',r.law],['이전 상세 기록',r.older],['공개종료일',r.until],['공개종료 확인일',r.missing], [r.src==='excel'?'엑셀 위치':'공고 번호',r.ref.join(' · ')]]
  return '<section class="panel"><span class="tag '+r.src+'">'+types[r.src]+'</span><h3>'+esc(r.co||'업체명 미기재')+'</h3><dl>'+vals.filter(v=>v[1]).map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></section>'
 }
 
 function changeDetail(r){
  const c=r.event
  const diff=c.before&&c.after?Object.entries(fields).filter(([k])=>c.before[k]!==c.after[k]).map(([k,v])=>'<dt>'+v+'</dt><dd>'+esc(c.before[k]||'미기재')+' → '+esc(c.after[k]||'미기재')+'</dd>').join(''):''
- return '<section class="panel"><strong class="delta">'+labels[c.event]+' · '+esc(c.at.slice(0,16).replace('T',' '))+' 확인</strong><dl>'+diff+'</dl>'+(c.event==='missing'?'<p>목록에서 사라진 시점에 확인한 자료입니다. 처분 취소를 의미하지 않습니다.</p>':'')+'</section>'+panel(r)
+ return '<section class="panel"><strong class="delta">'+labels[c.event]+' · '+esc(c.at.slice(0,16).replace('T',' '))+' 확인</strong><dl>'+diff+'</dl>'+(c.event==='missing'?'<p>공개 목록에서 더 이상 확인되지 않는다는 뜻입니다. 처분 취소를 의미하지 않습니다.</p>':'')+'</section>'+panel(r)
 }
 function summary(r){
  const tag=r.event?'delta':r.src
@@ -143,7 +143,7 @@ function render(){
  for(const n of Object.keys(selected))for(const b of $(n).querySelectorAll('button'))b.setAttribute('aria-pressed',selected[n].has(b.dataset.key))
  $('custom').innerHTML=terms.size?'<strong>검색어</strong>'+[...terms.values()].map((v,i)=>'<button class="custom" data-remove="'+i+'" aria-label="'+esc(v).replaceAll('"','&quot;')+' 삭제">'+esc(v)+' ×</button>').join(''):''
  $('total').textContent='검색 결과 '+shown.length.toLocaleString('ko-KR')+'건'
- $('note').textContent=history?'변경을 확인한 날짜 기준입니다.':tab==='live'?'최근 수집 시점에 공개된 공고입니다.':status==='missing'?'목록에서 빠진 기록입니다. 처분 취소를 의미하지 않습니다.':status==='excel'?'공개 공고와 겹치는 엑셀 이력은 제외했습니다.':'업체명과 처분일이 겹치면 공개 공고만 표시합니다.'
+ $('note').textContent=history?'변경을 확인한 날짜 기준입니다.':tab==='live'?'최근 수집 시점에 공개된 공고입니다.':status==='missing'?'공개 목록에서 더 이상 확인되지 않는 기록입니다. 처분 취소를 의미하지 않습니다.':status==='excel'?'공개 공고와 겹치는 엑셀 이력은 제외했습니다.':'업체명과 처분일이 겹치면 공개 공고만 표시합니다.'
  const visible=shown.slice(0,limit)
  $('list').innerHTML=visible.map(summary).join('')||'<p>조건과 일치하는 이력이 없습니다. 선택한 칩을 다시 누르거나 필터를 초기화하세요.</p>'
  $('list').querySelectorAll('details').forEach((detail,i)=>{

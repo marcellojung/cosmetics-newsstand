@@ -1,4 +1,5 @@
 """Emit an allowlisted Pages bundle. No user data, archives or service keys."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,13 +26,18 @@ def build(url, key):
         for path in (SHARED/'fonts').iterdir():
             if path.suffix in ['.woff2','.txt']:
                 shutil.copyfile(path,site/'fonts'/path.name)
-        (site/'index.html').write_text((HERE/'index.html').read_text().replace('PROJECT_ORIGIN',url))
         shutil.copyfile(HERE/'portal.css',site/'portal.css')
         (site/'.nojekyll').touch()
         subprocess.run(['node_modules/.bin/esbuild', 'main.js', '--bundle',
                         '--minify','--target=es2020', '--outfile='+str(site/'portal.js'),
                         '--define:PROJECT_URL='+json.dumps(url),
                         '--define:PUBLISHABLE_KEY='+json.dumps(key)],cwd=HERE,check=True)
+        # Reload changed scripts and styles when the new HTML reaches the browser.
+        html = (HERE/'index.html').read_text().replace('PROJECT_ORIGIN',url)
+        for name in ('portal.js','news.js','portal.css','style.css','fonts.css'):
+            version = hashlib.sha256((site/name).read_bytes()).hexdigest()[:16]
+            html = html.replace(f'"{name}"', f'"{name}?v={version}"')
+        (site/'index.html').write_text(html)
         if OUT.exists():
             shutil.rmtree(OUT)
         site.rename(OUT)

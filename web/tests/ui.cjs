@@ -11,6 +11,9 @@ const article={source:'sample',title:'테스트 신제품',date:day,summary:'공
 const news={items:{[url]:article},editions:{[day]:[url]},sources:{sample:{name:'뉴스'}}}
 const sanctions={records:{123:{id:'123',date:day,company:'표본',action:'광고업무정지',details:[{violation:'의약품 오인'}]}},
  changes:[{event:'new',at:day,id:'123',after:{company:'표본',date:day,action:'광고업무정지'}}]}
+const ended={id:'124',date:'2025-01-15',company:'종료 표본',action:'판매업무정지'}
+sanctions.records[124]={...ended,missing:day}
+sanctions.changes.unshift({event:'missing',at:day,id:'124',before:ended})
 const archive=[{d:'2024-01-01',co:'과거자료',kind:'CLAIM',cat:'의약품 오인',when:'공고일',ref:['2024 공고 7행'],act:'광고업무정지'}]
 archive.push({...archive[0],co:'㈜ 표 본',d:day,when:'처분일',why:'중복원문',ref:['2026 공고 9행']})
 const feeds={news,sanctions,archive}
@@ -50,8 +53,8 @@ async function check(grade){
   await $('cases').onclick()
   {
    const root=$('page').firstChild.shadowRoot
-   assert.equal(root.getElementById('allCount').textContent,'2')
-   assert.equal(root.getElementById('changeCount').textContent,'1')
+   assert.equal(root.getElementById('allCount').textContent,'3')
+   assert.equal(root.getElementById('changeCount').textContent,'2')
    assert.equal(root.getElementById('liveCount').textContent,'1')
    assert.deepEqual([...root.querySelectorAll('#tabs button')].map(b=>b.firstChild.textContent),['전체','공개','변경이력'])
    assert.doesNotMatch(root.textContent,/대조 후보/)
@@ -68,6 +71,10 @@ async function check(grade){
    assert.equal(first.querySelectorAll('.panel').length,1)
    assert.doesNotMatch(first.textContent,/중복원문/)
    assert.match(status.querySelector('[value="excel"]').textContent,/엑셀 이력 1건/)
+   assert.equal(status.querySelector('[value="missing"]').textContent,'공개종료')
+   status.value='missing';status.onchange()
+   assert.equal(root.querySelectorAll('details').length,1)
+   assert.equal(root.querySelector('summary .tag').textContent,'공개종료')
    status.value='excel';status.onchange()
    assert.equal(root.querySelectorAll('details').length,1)
    assert.match(root.querySelector('summary').textContent,/과거자료/)
@@ -92,7 +99,19 @@ async function check(grade){
    assert.match(detail.querySelector('.body').textContent,/2024 공고 7행/)
    root.querySelector('[data-tab="changes"]').click()
    assert.match(root.querySelector('summary').textContent,/신규 공개/)
-   assert.ok(!root.getElementById('eventStatus').hidden && status.hidden)
+   const events=root.getElementById('eventStatus')
+   assert.ok(!events.hidden && status.hidden)
+   root.getElementById('clear').click()
+   assert.equal(events.querySelector('[value="missing"]').textContent,'공개종료')
+   events.value='missing';events.onchange()
+   assert.equal(root.querySelectorAll('details').length,1)
+   const endedRow=root.querySelector('details')
+   assert.equal(endedRow.querySelector('summary .tag').textContent,'공개종료')
+   endedRow.open=true
+   endedRow.dispatchEvent(new w.Event('toggle'))
+   assert.match(endedRow.textContent,/공개종료 확인일/)
+   assert.match(endedRow.textContent,/처분 취소를 의미하지 않습니다/)
+   assert.doesNotMatch(root.textContent,/목록에서 빠짐/)
   }
   await $('users').onclick()
   if(grade==='admin'){
