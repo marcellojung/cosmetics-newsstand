@@ -3,8 +3,8 @@ import {mountCases} from './cases.js'
 
 const $=id=>document.getElementById(id)
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
-const roles={admin:'관리자',operator:'운영자',monitor:'모니터',pending:'승인 대기',blocked:'접근 차단'}
-const allowed={admin:['news','cases','users'],operator:['news','cases'],monitor:['news']}
+const roles={admin:'관리자',monitor:'모니터',pending:'승인 대기',blocked:'접근 차단'}
+const allowed={admin:['news','cases','users'],monitor:['news','cases']}
 
 function renderNews(feed,refresh){
  const {items,byUrl}=News.prepare(feed)
@@ -50,7 +50,7 @@ function renderNews(feed,refresh){
 }
 
 function renderMembers(members,uid,decide){
- $('page').innerHTML='<section class="paper"><h2>가입 승인·등급 관리</h2><p class="muted">Google 로그인을 마친 계정입니다. 승인 전에는 자료를 열 수 없습니다.</p><p class="muted">모니터는 뉴스, 운영자는 뉴스와 행정처분 이력을 봅니다. 관리자는 가입 승인과 등급 변경도 할 수 있습니다.</p><p id="adminMessage" role="status"></p><div id="members"></div></section>'
+ $('page').innerHTML='<section class="paper"><h2>가입 승인·등급 관리</h2><p class="muted">Google 로그인을 마친 계정입니다. 승인 전에는 자료를 열 수 없습니다.</p><p class="muted">모니터는 뉴스·행정처분·엑셀 이력을 볼 수 있습니다. 가입 승인과 계정 관리는 관리자만 할 수 있습니다.</p><p id="adminMessage" role="status"></p><div id="members"></div></section>'
  for(const m of members){
   const row=document.createElement('div')
   row.className='account'
@@ -59,7 +59,7 @@ function renderMembers(members,uid,decide){
   else{
    const select=document.createElement('select')
    select.setAttribute('aria-label',m.email+' 등급')
-   for(const code of ['monitor','operator','admin','blocked'])select.add(new Option(roles[code]+' ('+code+')',code))
+   for(const code of ['monitor','admin','blocked'])select.add(new Option(roles[code]+' ('+code+')',code))
    select.value=m.grade==='pending'?'monitor':m.grade
    const button=document.createElement('button')
    button.className='primary'
@@ -91,7 +91,12 @@ export async function start(client){
  const hash=new URLSearchParams(callback.hash.slice(1))
  const interrupted=callback.searchParams.has('error')||hash.has('error')||callback.searchParams.has('code')
  $('message').textContent='로그인 확인 중…'
- let grade='',uid='',generation=0,current='',checking=false
+ let grade='',uid='',generation=0,current='',checking=false,recheck=false
+ let retryTimer, signingOut=false, suspended=false
+ function retry(){
+  clearTimeout(retryTimer)
+  retryTimer=setTimeout(()=>{if(!document.hidden)check()},10000)
+ }
  const rpc=async(name,args)=>{
   const result=await client.rpc(name,args)
   if(result.error)throw result.error
@@ -116,6 +121,7 @@ export async function start(client){
   if(!allowed[grade]?.includes(view))return
   const id=++generation
   current=view
+  sessionStorage.setItem('stand-view',view)
   $('page').replaceChildren()
   $('statusText').textContent='불러오는 중…'
   for(const k of ['news','cases','users'])$(k).classList.toggle('active',k===view)
@@ -151,11 +157,14 @@ export async function start(client){
   }
  }
  async function check(){
-  if(checking)return
+  if(signingOut||suspended)return
+  if(checking){recheck=true;return}
+  clearTimeout(retryTimer)
   checking=true
   const id=generation
   try{
-   const {data:{session}}=await client.auth.getSession()
+   const {data:{session},error}=await client.auth.getSession()
+   if(error)throw error
    if(id!==generation)return
    if(!session){
     if(interrupted)history.replaceState(null,'',location.pathname)
@@ -175,15 +184,34 @@ export async function start(client){
    $('gate').hidden=true;$('app').hidden=false
    $('cases').hidden=!allowed[grade].includes('cases')
    $('users').hidden=grade!=='admin'
-   const approvals=grade==='admin'&&sessionStorage.getItem('stand-view')==='users'
-   sessionStorage.removeItem('stand-view')
-   await show(approvals?'users':'news')
-  }catch{if(id===generation)gate('연결 확인','로그인 상태를 확인하지 못했습니다. 다시 시도하세요.',true)}
-  finally{checking=false}
+   const saved=sessionStorage.getItem('stand-view')
+   await show(allowed[grade].includes(saved)?saved:'news')
+  }catch{
+   if(id===generation){
+    // Hide protected data until authorization succeeds again. Keep the session.
+    gate('연결 확인','연결을 확인하고 있습니다. 잠시 후 자동으로 다시 시도합니다.',true)
+    retry()
+   }
+  }finally{
+   checking=false
+   if(recheck){recheck=false;void check()}
+  }
  }
  async function logout(){
-  gate('로그인','',false)
-  try{await client.auth.signOut({scope:'local'})}finally{location.replace(location.pathname)}
+  if(signingOut)return
+  signingOut=true
+  clearTimeout(retryTimer)
+  sessionStorage.removeItem('stand-view')
+  gate('로그아웃 중','',false)
+  $('google').hidden=true
+  try{
+   const {error}=await client.auth.signOut({scope:'local'})
+   if(error)throw error
+   location.replace(location.pathname)
+  }catch{
+   signingOut=false
+   gate('로그아웃 실패','연결을 확인한 뒤 다시 로그아웃해 주세요.',true)
+  }
  }
  $('google').onclick=async()=>{
   if($('google').hidden||$('google').disabled)return
@@ -202,10 +230,23 @@ export async function start(client){
  for(const k of ['news','cases','users'])$(k).onclick=()=>show(k)
  $('check').onclick=check
  $('logout').onclick=$('leave').onclick=logout
- window.addEventListener('pageshow',e=>{if(e.persisted)check()})
- window.addEventListener('pagehide',clear)
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current)check()})
- setInterval(()=>{if(!document.hidden&&current)check()},60000)
- client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')gate('로그인','',false)})
+ window.addEventListener('pageshow',e=>{if(e.persisted){suspended=false;void check()}})
+ window.addEventListener('pagehide',()=>{suspended=true;clearTimeout(retryTimer);clear()})
+ const verify=()=>{if(!document.hidden&&(current||!$('check').hidden))void check()}
+ document.addEventListener('visibilitychange',verify)
+ window.addEventListener('online',verify)
+ setInterval(verify,60000)
+ client.auth.onAuthStateChange((event,session)=>{
+  if(signingOut)return
+  if(event==='SIGNED_OUT'){
+   clearTimeout(retryTimer)
+   sessionStorage.removeItem('stand-view')
+   gate('로그인','',false)
+  }else if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'||event==='USER_UPDATED'){
+   if(uid&&session?.user?.id!==uid)clear()
+   // Run outside the auth callback to avoid waiting on the SDK's session lock.
+   setTimeout(()=>void check(),0)
+  }
+ })
  return check()
 }

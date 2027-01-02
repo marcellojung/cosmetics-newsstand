@@ -5,7 +5,7 @@ revoke all on schema stand_private from public, anon, authenticated;
 create table stand_private.members(
   uid uuid primary key references auth.users(id) on delete cascade,
   email text not null,
-  grade text not null check(grade in ('admin','operator','monitor','blocked'))
+  grade text not null check(grade in ('admin','monitor','blocked'))
 );
 create table stand_private.decisions(
   id bigint generated always as identity primary key,
@@ -38,7 +38,7 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare current_grade text; verified text;
 begin
   if public.stand_role() <> 'admin' or auth.uid()=target_id then raise insufficient_privilege; end if;
-  if new_grade is null or new_grade not in ('admin','operator','monitor','blocked') then
+  if new_grade is null or new_grade not in ('admin','monitor','blocked') then
     raise invalid_parameter_value;
   end if;
   -- Serialize cross-admin changes. Check authority again after taking the lock.
@@ -86,7 +86,6 @@ revoke all on public.stand_feeds from public, anon, authenticated, service_role;
 grant select on public.stand_feeds to authenticated;
 grant select, insert, update on public.stand_feeds to service_role;
 create policy stand_read on public.stand_feeds for select to authenticated using (
-  (select public.stand_role()) in ('operator','admin')
-  or (kind='news' and (select public.stand_role())='monitor')
+  (select public.stand_role()) in ('monitor','admin')
 );
 commit;

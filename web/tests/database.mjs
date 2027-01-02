@@ -40,12 +40,12 @@ do $$begin
   assert (select count(*) from public.stand_feeds)=3;
   begin perform public.stand_decide('00000000-0000-0000-0000-000000000001','user1@example.org','admin','blocked');
     raise exception 'self edit'; exception when insufficient_privilege then null; end;
-  perform public.stand_decide('00000000-0000-0000-0000-000000000002','user2@example.org','pending','operator');
+  perform public.stand_decide('00000000-0000-0000-0000-000000000002','user2@example.org','pending','monitor');
   perform public.stand_decide('00000000-0000-0000-0000-000000000003','user3@example.org','pending','monitor');
 end$$;
 set test.uid = '00000000-0000-0000-0000-000000000002';
 do $$begin
-  assert public.stand_role()='operator' and (select count(*) from public.stand_feeds)=3;
+  assert public.stand_role()='monitor' and (select count(*) from public.stand_feeds)=3;
   begin perform public.stand_members(); raise exception 'list'; exception when insufficient_privilege then null; end;
   begin perform public.stand_decide('00000000-0000-0000-0000-000000000003','user3@example.org','monitor','admin');
     raise exception 'approve'; exception when insufficient_privilege then null; end;
@@ -54,13 +54,13 @@ do $$begin
 end$$;
 set test.uid = '00000000-0000-0000-0000-000000000003';
 do $$begin
-  assert public.stand_role()='monitor' and (select array_agg(kind) from public.stand_feeds)=array['news'];
-  assert not exists(select from public.stand_feeds where kind in ('archive','sanctions'));
+  assert public.stand_role()='monitor' and (select count(*) from public.stand_feeds)=3;
+  assert (select count(*) from public.stand_feeds where kind in ('archive','sanctions'))=2;
 end$$;
 set test.uid = '00000000-0000-0000-0000-000000000004';
 do $$begin assert public.stand_role()='pending' and not exists(select from public.stand_feeds);end$$;
 set test.uid = '00000000-0000-0000-0000-000000000001';
-select public.stand_decide('00000000-0000-0000-0000-000000000002','user2@example.org','operator','blocked');
+select public.stand_decide('00000000-0000-0000-0000-000000000002','user2@example.org','monitor','blocked');
 set test.uid = '00000000-0000-0000-0000-000000000002';
 do $$begin assert public.stand_role()='blocked' and not exists(select from public.stand_feeds);end$$;
 reset role;

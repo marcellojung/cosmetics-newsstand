@@ -20,7 +20,7 @@ async function check(grade){
  const calls=[],members=[{uid:'abc',email:'one@example.org',grade:'admin',joined:day},{uid:'def',grade:'pending',email:'two@example.org',joined:day}]
  const client={
   auth:{signInWithOAuth:async args=>{calls.push(args);return {error:Error('offline')}},getSession:async()=>({data:{session:grade?{user:{id:'abc'}}:null}}),onAuthStateChange(){}},
-  rpc:async(name,args)=>{calls.push(name);if(name==='stand_telegram')return {data:{configured:false,connected:false}};if(name==='stand_decide'){assert.equal(args.new_grade,'operator');assert.equal(args.target_id,'def');members[1].grade='operator'}
+  rpc:async(name,args)=>{calls.push(name);if(name==='stand_telegram')return {data:{configured:false,connected:false}};if(name==='stand_decide'){assert.equal(args.new_grade,'monitor');assert.equal(args.target_id,'def');members[1].grade='monitor'}
    return {data:name==='stand_role'?grade:members}},
   from:()=>({select:()=>({in:async(_,kinds)=>{calls.push(...kinds);return {data:kinds.map(kind=>({kind,payload:feeds[kind]}))}}})})
  }
@@ -44,14 +44,19 @@ async function check(grade){
    return
   }
   assert.ok($('page').textContent.includes(article.title))
-  assert.equal($('cases').hidden,grade==='monitor')
+  assert.equal($('cases').hidden,false)
   assert.equal($('users').hidden,grade!=='admin')
   await $('cases').onclick()
-  if(grade==='monitor')assert.deepEqual(calls,['stand_role','news'])
-  else{
+  {
    const root=$('page').firstChild.shadowRoot
    assert.equal(root.getElementById('allCount').textContent,'2')
    assert.equal(root.getElementById('changeCount').textContent,'1')
+   const status=root.getElementById('status')
+   assert.match(status.querySelector('[value="excel"]').textContent,/엑셀 이력 1건/)
+   status.value='excel';status.onchange()
+   assert.equal(root.querySelectorAll('details').length,1)
+   assert.match(root.querySelector('summary').textContent,/과거자료/)
+   status.value='all';status.onchange()
    root.querySelector('[data-key="의약품 오인"]').click()
    const year=root.getElementById('year')
    year.value='2024';year.onchange()
@@ -70,13 +75,17 @@ async function check(grade){
    assert.ok(w.document.querySelector('.telegram input[type=password]'))
    assert.equal(w.document.querySelector('.telegram input').value,'')
    const sel=$('members').querySelector('select')
-   sel.value='operator';sel.onchange()
+   assert.deepEqual(Array.from(sel.options,o=>o.value),['monitor','admin','blocked'])
+   assert.equal(sel.value,'monitor')
    await $('members').querySelector('button').onclick()
-   assert.equal(members[1].grade,'operator')
+   assert.equal(members[1].grade,'monitor')
+   assert.equal($('app').hidden,false)
+   assert.equal($('grade').textContent,'관리자')
+   assert.ok($('members'))
    grade='monitor'
    await $('check').onclick()
    assert.equal($('users').hidden,true)
-   assert.equal($('cases').hidden,true)
+   assert.equal($('cases').hidden,false)
    assert.ok(!$('page').textContent.includes('two@example.org'))
   }else assert.ok(!calls.includes('stand_members')&&!calls.includes('stand_telegram'))
   w.dispatchEvent(new w.Event('pagehide'))
@@ -84,5 +93,5 @@ async function check(grade){
   await tick()
  }finally{w.close()}
 }
-;(async()=>{for(const g of ['', 'pending','blocked','monitor','operator','admin'])await check(g)
+;(async()=>{for(const g of ['', 'pending','blocked','monitor','admin'])await check(g)
  console.log('Login gates, roles, news, history, filters, account approval, downgrade and cleanup passed')})()

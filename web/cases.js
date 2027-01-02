@@ -25,7 +25,7 @@ nav{gap:30px;margin:12px 0 18px}nav button{font-size:17px}nav span{margin-left:8
 <input id="q" type="search" placeholder="업체명, 제품명, 위반 내용 검색 · Enter로 키워드 추가" aria-label="검색어 입력 후 Enter로 키워드 추가">
 <select id="year" aria-label="연도"></select>
 <select id="eventStatus" aria-label="변경 유형" hidden><option value="">전체 변경 유형</option><option value="new">신규 공개</option><option value="missing">목록에서 빠짐</option><option value="changed">내용 변경</option><option value="returned">재공개</option></select>
-<select id="status" aria-label="공개 상태 및 대조 여부"><option value="all">전체 상태</option><option value="live">공개 중</option><option value="missing">목록에서 빠짐</option><option value="pair">대조 후보</option></select><select id="kind" aria-label="분류"><option value="">전체 분류</option><option>CLAIM</option><option>RA</option><option>QC</option></select><button id="clear">초기화</button></div>
+<select id="status" aria-label="공개 상태 및 대조 여부"><option value="all">전체 상태</option><option value="excel">엑셀 이력</option><option value="live">공개 중</option><option value="missing">목록에서 빠짐</option><option value="pair">대조 후보</option></select><select id="kind" aria-label="분류"><option value="">전체 분류</option><option>CLAIM</option><option>RA</option><option>QC</option></select><button id="clear">초기화</button></div>
 <div id="choices"><div class="chips" id="reasons" role="group" aria-label="처분 사유"></div><div class="chips" id="actions" role="group" aria-label="처분 유형"></div><div class="chips" id="custom"></div></div>
 <div id="guide">같은 줄에서는 하나라도 일치하면 표시합니다. 다른 줄의 조건과 직접 추가한 검색어는 모두 적용합니다.</div>
 <div class="count"><strong aria-live="polite" id="total"></strong><small id="note"></small></div>
@@ -40,7 +40,7 @@ nav{gap:30px;margin:12px 0 18px}nav button{font-size:17px}nav span{margin-left:8
  const events=(sanctions.changes||[]).filter(c=>sanctions.records?.[c.id]&&(c.after||c.before))
  const $=s=>root.getElementById(s),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const norm=s=>s.toLowerCase().replace(/주식회사|㈜|\(주\)|\s/g,'')
-const types={live:'공개 중',missing:'목록에서 빠짐',excel:'과거 기록',pair:'대조 후보'}
+const types={live:'공개 중',missing:'목록에서 빠짐',excel:'엑셀 이력',pair:'대조 후보'}
 const keyOf=r=>r.d && r.co && r.when==='처분일' ? r.d+'|'+norm(r.co).replace(/[^a-z0-9가-힣]/g,'') : null
 const known=new Set(rows.filter(r=>r.src!=='excel').map(keyOf).filter(Boolean))
 const paired=new Set(rows.filter(r=>r.src==='excel').map(keyOf).filter(k=>known.has(k)))
@@ -162,6 +162,7 @@ $('clear').onclick=()=>{
 $('more').onclick=()=>{limit+=50;render()}
 $('allCount').textContent=all.length.toLocaleString('ko-KR')
 $('changeCount').textContent=changes.length
+$('status').querySelector('[value="excel"]').textContent='엑셀 이력 '+archive.length.toLocaleString('ko-KR')+'건'
 initChips();updateYears();controls()
 
 }
